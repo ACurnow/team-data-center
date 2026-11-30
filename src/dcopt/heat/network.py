@@ -18,6 +18,15 @@ and adds:
                the worst scenario's net benefit (max-min), or the largest regret (min-max regret), the last
                two through one epigraph variable. `ccg` adds the two-stage adjustable robust plan over a
                budgeted interval set of IT loads by column-and-constraint generation.
+  Heat loss    loss_model "flat" (default, the published convention): the network loses a flat share of
+               the heat it delivers. "pipe" (model v3, step A): every built link loses U x (mean water
+               temperature - ground temperature) per metre in each month (dcopt.heat.loss). The data
+               centers that run in the scenario (R_w) and whose users use the link make the loss up once,
+               from their waste heat and, for the central network, with the central heat pump's electricity:
+                 sum_k g_uk(a->b) + g_uk(b->a) - u_ed + z_ud <= 1        (d's network includes link e)
+                 sum_k L_ekt y_ek + M_et u_ed - sum_{d' in R_w} l_ed'tw <= M_et,  d in R_w   (kept warm)
+                 l_edtw <= M_et u_ed                                     (only on d's own network)
+                 sum_u r_u s_udtw + omega sum_e l_edtw <= W_dtw          (waste heat)
   Solving      HiGHS by default (DCOPT_SOLVER=gurobi to use Gurobi when installed). On the full Ishikari
                instance `solve_kernel` (LP-guided kernel search, optional warm-started full MILP) is used,
                because the pipe-size choice makes the full MILP slow to close.
@@ -157,6 +166,22 @@ TIE_BASIS = ("optional tie-break, off by default (0), and not a real cost: with 
              "benefits leave it out. The published plan was made with it off")
 PIPE_SIZES = tuple(PipeSize(dn, d / 1000, v, pipe_cost_yen_m(dn)) for dn, d, v in [
     (50, 52.9, 1.0), (80, 80.7, 1.2), (100, 105.3, 1.5), (150, 155.2, 1.8), (200, 204.7, 2.0), (250, 254.2, 2.2)])
+LOSS_BASIS = ("loss_model='pipe': loss per metre of route = U x (mean water temperature - ground temperature), "
+              "U of both pipes from the Planungshandbuch Thermische Netze (EnergieSchweiz, 2025, tables 10.1-10.2) "
+              "and the ground temperature at pipe depth from the wave measured at the Sapporo observatory "
+              "(Yakuwa 1940); see dcopt.heat.loss")
+
+
+def pipe_loss_mwh(P: Params, length_m: np.ndarray) -> np.ndarray:
+    """MWh lost in each month by a link of each size kept at the network's temperatures all month:
+    len(length_m) x K x T. Never negative (a ground warmer than the water would be a gain; the
+    loops here run warmer than the ground in every month)."""
+    from dcopt.heat import loss as heat_loss
+    ts, tr = P.water_c
+    w_per_m = np.array([[max(0.0, heat_loss.loss_w_per_m(s.dn, ts, tr, heat_loss.ground_c(t, P.burial_depth_m),
+                                                          P.loss_pipe_kind, P.loss_series))
+                         for t in range(T)] for s in P.sizes])                       # K x T, W per metre
+    return np.asarray(length_m, float)[:, None, None] * w_per_m[None, :, :] * np.array(HOURS)[None, None, :] / 1e6
 
 
 @dataclass(frozen=True)
@@ -192,6 +217,16 @@ class Params:
                                      # user's connection DN is a decision — a smaller connection throttles
                                      # the user in cold years instead of excluding the build.
                                      # 需要家の引込管サイズを決定変数にする（extended 計算式のみ）
+    loss_model: str = "flat"         # "flat" (v2, the published convention): the network loses the flat
+                                     # share above of the heat it delivers. "pipe" (v3): every built pipe
+                                     # loses U x (mean water temperature - ground temperature) per metre,
+                                     # month by month (dcopt.heat.loss, LOSS_BASIS), whatever it carries,
+                                     # drawn from the waste heat of the data center(s) whose users use it;
+                                     # the flat share then stays only as the sizing margin at peak.
+                                     # 熱損失：「flat」は一律の割合（公表値）、「pipe」は管ごと・月ごとの損失
+    loss_pipe_kind: str = "pair"     # "pair": two single pipes; "twin": both in one casing up to DN200
+    loss_series: int = 2             # insulation series 1-3 of the published tables (2: the middle)
+    burial_depth_m: float = 1.2      # pipe depth for the ground temperature (dcopt.heat.loss.BURIAL_DEPTH_M)
     sizes: tuple = PIPE_SIZES
     supply_c: dict = field(default_factory=lambda: dict(SUPPLY_C))
     peak_factor: dict = field(default_factory=lambda: dict(PEAK_FACTOR))
@@ -231,8 +266,39 @@ class Params:
         return self.loss_ambient if self.mode == "ambient" else self.loss_central
 
     @property
+    def loss_energy(self) -> float:
+        """The flat loss share charged on the heat delivered: `loss` for loss_model "flat", 0 for
+        "pipe", whose losses are charged per built pipe instead (see build_model)."""
+        if self.loss_model not in ("flat", "pipe"):
+            raise ValueError(f"loss_model must be flat or pipe, got {self.loss_model!r}")
+        return self.loss if self.loss_model == "flat" else 0.0
+
+    @property
     def dT(self) -> float:
         return self.dT_ambient if self.mode == "ambient" else self.dT_central
+
+    @property
+    def water_c(self) -> tuple[float, float]:
+        """Supply and return temperature of the network water (C)."""
+        if self.mode == "ambient":
+            return self.network_c, self.network_c - self.dT_ambient
+        return self.central_c, self.central_c - self.dT_central
+
+    @property
+    def grid_factor(self) -> float:
+        """t CO2 per MWh of the electricity the model's heat pumps draw (0 when the central heat
+        pump runs on the data center's renewable power)."""
+        return self.grid_t_per_mwh if (self.mode == "ambient" or not self.renewable_central) else 0.0
+
+    def loss_draw(self) -> tuple[float, float]:
+        """Waste heat and electricity (MWh) per MWh lost by the pipes. Ambient loop: the loop's heat is
+        waste heat, so a lost MWh is a MWh more of it. Central network: the central heat pump makes
+        up the loss, drawing (1 - 1/COP) of waste heat and 1/COP of electricity."""
+        if self.mode == "ambient":
+            return 1.0, 0.0
+        cop = self.cop_override if self.cop_override is not None else \
+            self.carnot_cop(self.central_c, self.waste_c - self.approach_k)
+        return 1.0 - 1.0 / cop, 1.0 / cop
 
     def fuel_yen_per_mwh(self, kerosene_yen_l: float) -> float:
         return kerosene_yen_l / (KEROSENE_KWH_PER_L * self.boiler_eff) * 1000
@@ -254,7 +320,7 @@ class Params:
 
     def per_kind(self, kind: str) -> dict:
         """Electricity, network share and waste heat drawn, each per MWh delivered to this kind of user."""
-        cop, loss = self.cop(kind), self.loss
+        cop, loss = self.cop(kind), self.loss_energy
         if self.mode == "central":
             elec = (1 + loss) / cop
             return {"cop": cop, "elec": elec, "share": 1.0, "r": (1 + loss) * (1 - 1 / cop), "hp_user": False}
@@ -544,6 +610,10 @@ class Plan:
     dual_bound: float | None = None  # solver bound: net benefit (expected, worst) or regret
     kernel: dict | None = None       # kernel-search details when solved by solve_kernel
     conn: np.ndarray | None = None   # U, each user's connection size index (-1 off; user_connection='decided')
+    loss_dc: np.ndarray | None = None   # D x T x W, MWh of pipe loss each data center makes up (the model's
+                                        # split; loss_model='pipe'; None for the flat share)
+    loss_wt: np.ndarray | None = None   # W x T, MWh lost by the links kept warm, each link counted once
+    loss_net: np.ndarray | None = None  # T, MWh lost per month if every built link were kept warm
 
     @property
     def p(self) -> np.ndarray:
@@ -595,8 +665,23 @@ class Plan:
         return self.s.sum(axis=(0, 1, 2))
 
     @property
+    def runs(self) -> np.ndarray:             # D x W: the data center has waste heat in the scenario
+        return self.W.sum(axis=1) > 0
+
+    @property
+    def loss(self) -> np.ndarray:             # W, MWh a year lost by the pipes kept warm (loss_model='pipe'; else 0)
+        if self.loss_wt is None:
+            return np.zeros(len(self.scens))
+        return self.loss_wt.sum(axis=1)
+
+    @property
+    def loss_cost(self) -> np.ndarray:        # W, yen a year: electricity (and its carbon) to make up the loss
+        _, elec = self.P.loss_draw()
+        return self.loss * elec * (self.P.power_yen_kwh * 1000 + self.P.carbon_yen_t * self.P.grid_factor)
+
+    @property
     def value(self) -> np.ndarray:            # W
-        return np.einsum("udtw,uw->w", self.s, self.ud.v)
+        return np.einsum("udtw,uw->w", self.s, self.ud.v) - self.loss_cost
 
     @property
     def net(self) -> np.ndarray:              # W
@@ -616,7 +701,8 @@ class Plan:
 
     @property
     def co2(self) -> np.ndarray:              # W, t per year
-        return np.einsum("udtw,u->w", self.s, self.ud.co2)
+        _, elec = self.P.loss_draw()
+        return np.einsum("udtw,u->w", self.s, self.ud.co2) - self.P.grid_factor * elec * self.loss
 
     @property
     def carbon_value(self) -> np.ndarray:     # W, yen per year: the part of `value` that is the carbon price
@@ -624,7 +710,8 @@ class Plan:
 
     @property
     def electricity(self) -> np.ndarray:      # W, MWh per year drawn by the heat pumps
-        return np.einsum("udtw,u->w", self.s, self.ud.elec)
+        _, elec = self.P.loss_draw()
+        return np.einsum("udtw,u->w", self.s, self.ud.elec) + elec * self.loss
 
     def co2_at(self, grid_t_per_mwh: float) -> np.ndarray:
         """W, t per year avoided if every heat pump drew electricity of this emission factor."""
@@ -663,7 +750,11 @@ class Plan:
         return dict(sorted(out.items()))
 
     def waste_used(self) -> np.ndarray:       # D x T x W
-        return np.einsum("udtw,u->dtw", self.s, self.ud.r)
+        used = np.einsum("udtw,u->dtw", self.s, self.ud.r)
+        if self.loss_dc is not None:
+            waste, _ = self.P.loss_draw()
+            used = used + waste * self.loss_dc
+        return used
 
     def user_value(self) -> np.ndarray:       # U, expected yen per year
         return np.einsum("udtw,uw,w->u", self.s, self.ud.v, self.p)
@@ -702,6 +793,8 @@ class Model:
     Wc: np.ndarray
     tie: np.ndarray | None = None   # nv: the optional tie-break on z (tie_cost); None while Params.tie_yen_m is 0.
                                     # Added to every objective, never to `cost`
+    loss_ekt: np.ndarray | None = None   # nE x K x T, MWh lost per month by link e built with size k
+                                         # (loss_model='pipe'); None for the flat share
 
 
 def build_model(inst: Instance, P: Params, scens: list[Scenario], *, edges: list[tuple[int, int]] | None = None,
@@ -723,13 +816,22 @@ def build_model(inst: Instance, P: Params, scens: list[Scenario], *, edges: list
     decided = P.user_connection == "decided"
     if decided and not ext:
         raise ValueError("user_connection='decided' needs the extended formulation")
-    G = K if ext else 1                   # commodity shares per arc and size (extended) or per arc
+    pipe = P.loss_model == "pipe"         # (user_data above has checked the name through P.loss_energy)
+    G = K if ext else 1                  # commodity shares per arc and size (extended) or per arc
     oy, ox = 0, nE * K
     oz = ox + U
     og = oz + U * D
     osv = og + U * A * G
     oyu = osv + U * D * T * Wn            # connection-size binaries (user_connection='decided')
-    nv = oyu + (U * K if decided else 0)
+    ou = oyu + (U * K if decided else 0)  # loss_model='pipe': u_ed, data center d's users use link e
+    ol = ou + (nE * D if pipe else 0)     # loss_model='pipe': l_edtw, MWh lost on e in month t of scenario w,
+    nv = ol + (nE * D * T * Wn if pipe else 0)   # made up by data center d
+    if pipe:
+        Lekt = pipe_loss_mwh(P, length)                       # nE x K x T
+        Mlt = Lekt.max(axis=1) if K else np.zeros((nE, T))    # nE x T: the loss of the largest size
+        op = Wc.sum(axis=1) > 0                               # D x W: data center d runs in scenario w
+        waste_per_loss, elec_per_loss = P.loss_draw()
+        cost_per_loss = elec_per_loss * (P.power_yen_kwh * 1000 + P.carbon_yen_t * P.grid_factor)
 
     cost = np.zeros((Wn, nv))
     cost[:, oy:ox] = P.own * P.crf * np.outer(length, cost_k).ravel()
@@ -750,6 +852,11 @@ def build_model(inst: Instance, P: Params, scens: list[Scenario], *, edges: list
         blockv = np.zeros((U, D, T, Wn))
         blockv[..., w] = -ud.v[:, w][:, None, None]
         cost[w, osv:oyu] = blockv.ravel()
+        if pipe:
+            # the electricity (and its carbon) of making up the losses of scenario w
+            lw = np.zeros((nE, D, T, Wn))
+            lw[..., w] = cost_per_loss
+            cost[w, ol:nv] = lw.ravel()
 
     R, C, V, lo, hi = [], [], [], [], []
     r0 = 0
@@ -865,14 +972,56 @@ def build_model(inst: Instance, P: Params, scens: list[Scenario], *, edges: list
     sw = idx % Wn
     block(np.concatenate([idx, idx]), np.concatenate([osv + idx, oz + su * D + sd]),
           np.concatenate([np.ones(idx.size), -ud.cap[su, st, sw]]), idx.size, -np.inf, 0.0)
-    # (waste heat) sum_u r_u s_udtw <= W_dtw
-    block((sd * T + st) * Wn + sw, osv + idx, ud.r[su], D * T * Wn, -np.inf, Wc.ravel())
+    if not pipe:
+        # (waste heat) sum_u r_u s_udtw <= W_dtw
+        block((sd * T + st) * Wn + sw, osv + idx, ud.r[su], D * T * Wn, -np.inf, Wc.ravel())
+    else:
+        # (users of d on e) sum_k g_uek(both ways) - u_ed + z_ud <= 1: if a user of data center d runs
+        # on link e, e is part of d's network.
+        uu3, ee3, dd3 = (a.ravel() for a in np.meshgrid(np.arange(U), np.arange(nE), np.arange(D), indexing="ij"))
+        r3 = np.arange(uu3.size)
+        kk3 = np.arange(G)
+        gf = og + ((uu3 * A + ee3) * G)[:, None] + kk3[None, :]
+        gb = og + ((uu3 * A + ee3 + nE) * G)[:, None] + kk3[None, :]
+        block(np.concatenate([np.repeat(r3, G), np.repeat(r3, G), r3, r3]),
+              np.concatenate([gf.ravel(), gb.ravel(), ou + ee3 * D + dd3, oz + uu3 * D + dd3]),
+              np.concatenate([np.ones(2 * G * r3.size), -np.ones(r3.size), np.ones(r3.size)]),
+              r3.size, -np.inf, 1.0)
+        # Only the data centers that run in scenario w (R_w) make up losses there; l_edtw is fixed at 0
+        # for the others (bounds below). A link used only by data centers that do not run is not kept warm.
+        lcol = lambda e, d, t, w: ol + ((e * D + d) * T + t) * Wn + w          # noqa: E731
+        ee4, dd4, tt4, ww4 = (a.ravel() for a in np.meshgrid(np.arange(nE), np.arange(D), np.arange(T),
+                                                             np.arange(Wn), indexing="ij"))
+        run4 = op[dd4, ww4]
+        ee4, dd4, tt4, ww4 = ee4[run4], dd4[run4], tt4[run4], ww4[run4]
+        r4 = np.arange(ee4.size)
+        # (kept warm) sum_k L_ekt y_ek + M_et u_ed - sum_{d' in R_w} l_ed'tw <= M_et for every d in R_w:
+        # if a running data center's users use e, the running data centers together make up its loss
+        # once, split as the model chooses (a trunk shared by two data centers is counted once).
+        RW = [np.flatnonzero(op[:, w]) for w in range(Wn)]
+        cov_r = np.concatenate([np.full(RW[w].size, i) for i, w in enumerate(ww4)]) if r4.size else np.zeros(0, int)
+        cov_c = np.concatenate([lcol(e, RW[w], t, w) for e, t, w in zip(ee4, tt4, ww4)]) if r4.size else np.zeros(0, int)
+        block(np.concatenate([np.repeat(r4, K), r4, cov_r]),
+              np.concatenate([(oy + ee4[:, None] * K + np.arange(K)[None, :]).ravel(), ou + ee4 * D + dd4, cov_c]),
+              np.concatenate([Lekt[ee4, :, tt4].ravel(), Mlt[ee4, tt4], -np.ones(cov_r.size)]),
+              r4.size, -np.inf, Mlt[ee4, tt4])
+        # (only users' data centers) l_edtw - M_et u_ed <= 0: d makes up losses only on its own network
+        block(np.concatenate([r4, r4]), np.concatenate([lcol(ee4, dd4, tt4, ww4), ou + ee4 * D + dd4]),
+              np.concatenate([np.ones(r4.size), -Mlt[ee4, tt4]]), r4.size, -np.inf, 0.0)
+        # (waste heat) sum_u r_u s_udtw + waste_per_loss sum_e l_edtw <= W_dtw
+        block(np.concatenate([(sd * T + st) * Wn + sw, (dd4 * T + tt4) * Wn + ww4]),
+              np.concatenate([osv + idx, lcol(ee4, dd4, tt4, ww4)]),
+              np.concatenate([ud.r[su], np.full(r4.size, waste_per_loss)]),
+              D * T * Wn, -np.inf, Wc.ravel())
 
     Amat = sp.csr_matrix((np.concatenate(V), (np.concatenate(R), np.concatenate(C))), shape=(r0, nv))
     lb, ub = np.zeros(nv), np.full(nv, np.inf)
     ub[:osv] = 1.0
+    if pipe:
+        ub[ou:ol] = 1.0                                  # u_ed
+        ub[ol:nv] = (Mlt[:, None, :, None] * op[None, :, None, :]).ravel()   # l_edtw, 0 where d does not run
     if decided:
-        ub[oyu:] = 1.0                                   # connection binaries
+        ub[oyu:ou] = 1.0                                 # connection binaries
         if P.sizing != "free":
             below = np.argwhere(fits == 0)               # (u, k): smaller than the sizing peak needs
             ub[oyu + below[:, 0] * K + below[:, 1]] = 0.0
@@ -899,16 +1048,18 @@ def build_model(inst: Instance, P: Params, scens: list[Scenario], *, edges: list
             for u, k in enumerate(np.asarray(fix["yu"], int)):
                 if k >= 0:
                     yu[u, k] = 1.0
-            lb[oyu:] = ub[oyu:] = yu.ravel()
+            lb[oyu:ou] = ub[oyu:ou] = yu.ravel()
     integrality = np.zeros(nv)
     integrality[:og] = 1
     if decided:
-        integrality[oyu:] = 1
+        integrality[oyu:ou] = 1
     offs = {"y": oy, "x": ox, "z": oz, "g": og, "s": osv, "n": nv}
     if decided:
         offs["yu"] = oyu
+    if pipe:
+        offs["u"], offs["l"] = ou, ol
     return Model(cost, Amat, np.concatenate(lo), np.concatenate(hi), lb, ub, integrality, offs, E, ud, Wc,
-                 tie_cost(inst, P, nv, oz) if P.tie_yen_m > 0 else None)
+                 tie_cost(inst, P, nv, oz) if P.tie_yen_m > 0 else None, Lekt if pipe else None)
 
 
 def tie_cost(inst: Instance, P: Params, nv: int, oz: int) -> np.ndarray:
@@ -1055,7 +1206,26 @@ def _start(m: Model, plan: Plan, objective: str, own_opt, P: Params) -> np.ndarr
         for u, k in enumerate(np.asarray(plan.conn, int)):
             if k >= 0:
                 v[o["yu"] + u * K + k] = 1.0
-    v[o["s"]:o["n"]] = plan.s.ravel()
+    v[o["s"]:o["s"] + plan.s.size] = plan.s.ravel()
+    if "u" in o:                                     # loss_model='pipe': u_ed and l_edtw of the start plan
+        Tn, Wn = m.loss_ekt.shape[2], m.Wc.shape[2]
+        y_full = v[o["y"]:o["x"]].reshape(nE, K)
+        g_full = np.zeros((U, 2 * nE))
+        for j, e in enumerate(plan.E):
+            g_full[:, pos[e]], g_full[:, pos[e] + nE] = plan.g[:, j], plan.g[:, j + pn]
+        built = np.einsum("ekt,ek->et", m.loss_ekt, y_full)
+        uses = link_use(g_full, plan.assign, nE, D)
+        top = m.loss_ekt.max(axis=1)
+        heat = m.Wc.sum(axis=1)                                         # D x W
+        lam = np.zeros((nE, D, Tn, Wn))
+        for w in range(Wn):
+            for e in np.flatnonzero(built.sum(axis=1) > 0):
+                mine = [d for d in range(D) if heat[d, w] > 0 and uses[e, d] > 0]
+                if mine:                     # the running data center with the most heat makes it up
+                    d = max(mine, key=lambda d: heat[d, w])
+                    lam[e, d, :, w] = np.maximum(0.0, built[e] - top[e] * (1.0 - uses[e, d]))
+        v[o["u"]:o["l"]] = uses.ravel()
+        v[o["l"]:o["l"] + lam.size] = lam.ravel()
     if objective == "worst":
         v = np.r_[v, float(plan.net.min())]
     elif objective == "regret":
@@ -1091,7 +1261,7 @@ def solve(inst: Instance, P: Params, scens: list[Scenario], *, objective: str = 
     xs = (xv[o["x"]:o["z"]] > 0.5).astype(float)
     z = xv[o["z"]:o["g"]].reshape(U, D)
     assign = np.where(xs > 0.5, z.argmax(axis=1), -1) if U else np.zeros(0, int)
-    s_end = o.get("yu", nv)
+    s_end = o["s"] + U * D * T * Wn
     s = np.clip(xv[o["s"]:s_end].reshape(U, D, T, Wn), 0.0, None)
     g = xv[o["g"]:o["s"]].reshape(U, 2 * nE, -1).sum(axis=2) if nE else np.zeros((U, 0))
     plan = Plan(inst, P, list(scens), m.E, y, xs, assign, s, g, m.ud, m.Wc, res["status"],
@@ -1099,9 +1269,40 @@ def solve(inst: Instance, P: Params, scens: list[Scenario], *, objective: str = 
                 float(xv[nv]) if objective != "expected" else None, list(own_opt) if own_opt is not None else None)
     plan.dual_bound = -res["bound"] if objective != "regret" else res["bound"]
     if "yu" in o:                                    # user_connection='decided'
-        conn = xv[o["yu"]:].reshape(U, K)
+        conn = xv[o["yu"]:o["yu"] + U * K].reshape(U, K)
         plan.conn = np.where(xs > 0.5, conn.argmax(axis=1), -1)
+    if m.loss_ekt is not None:                       # loss_model='pipe'
+        lam = xv[o["l"]:o["l"] + nE * D * T * Wn].reshape(nE, D, T, Wn)
+        plan.loss_dc = np.clip(lam, 0.0, None).sum(axis=0)                 # D x T x W, the model's split
+        plan.loss_wt, plan.loss_net = pipe_losses(m.loss_ekt, y, g, assign, m.Wc.sum(axis=1) > 0)
     return plan
+
+
+def link_use(g: np.ndarray, assign: np.ndarray, nE: int, D: int) -> np.ndarray:
+    """nE x D: how far each data center's users run on each link (u_ed at its smallest)."""
+    uses = np.zeros((nE, D))
+    if nE and g.size:
+        on = g[:, :nE] + g[:, nE:]                                     # U x nE
+        for d in range(D):
+            mine = np.asarray(assign) == d
+            if mine.any():
+                uses[:, d] = np.clip(on[mine].max(axis=0), 0.0, 1.0)
+    return uses
+
+
+def pipe_losses(loss_ekt: np.ndarray, y: np.ndarray, g: np.ndarray, assign: np.ndarray,
+                runs: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """The losses of a build (loss_model='pipe'), each built link counted once: (W x T) the MWh lost
+    in each month of each scenario by the links kept warm, those a running data center's users use
+    (the amount build_model requires the running data centers to make up); (T) the MWh lost per
+    month if every built link were kept warm."""
+    nE, D = y.shape[0], runs.shape[0]
+    built = np.einsum("ekt,ek->et", loss_ekt, y)                       # nE x T, the built size's loss
+    uses = link_use(g, assign, nE, D)
+    warm = (uses[:, :, None] * runs[None, :, :]).max(axis=1) if D else np.zeros((nE, runs.shape[1]))   # nE x W
+    top = loss_ekt.max(axis=1)                                          # nE x T
+    kept = np.maximum(0.0, built[:, :, None] - top[:, :, None] * (1.0 - warm[:, None, :]))  # nE x T x W
+    return kept.sum(axis=0).T, built.sum(axis=0)
 
 
 def lp_relaxation(inst: Instance, P: Params, scens: list[Scenario], *, objective: str = "expected",
@@ -1497,7 +1698,9 @@ def assumptions_table(P: Params) -> list[dict]:
         ("carnot_eff", "カルノー効率に対する割合", "Share of Carnot COP", P.carnot_eff, "", "assumption: 45-55 % typical"),
         ("cop_cap", "COPの上限", "COP cap", P.cop_cap, "", "assumption: manufacturer range for small lifts"),
         ("dT", "往き還りの温度差", "Supply-return difference", f"{P.dT_ambient:g} / {P.dT_central:g}", "K", "assumption: ambient / central"),
-        ("loss", "導管の熱損失", "Network heat loss", f"{P.loss_ambient:.0%} / {P.loss_central:.0%}", "", "assumption: ambient / central"),
+        ("loss", "導管の熱損失", "Network heat loss", f"{P.loss_ambient:.0%} / {P.loss_central:.0%}", "",
+         "assumption: ambient / central" if P.loss_model == "flat" else
+         f"sizing margin only; the loss itself is charged per built pipe ({LOSS_BASIS})"),
         ("kerosene", "灯油価格", "Kerosene price", f"{KEROSENE_LOW:g} / {KEROSENE_SURVEY:g}", "yen/L",
          f"assumption (conservative bulk) / source: ANRE survey 2026-11-16, Hokkaido ({URL['kerosene']})"),
         ("boiler_eff", "置き換えるボイラーの効率", "Boiler efficiency replaced", P.boiler_eff, "", "assumption (as v1)"),
