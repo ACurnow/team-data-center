@@ -120,27 +120,33 @@ flowchart LR
   n16{"tests/test_data_register.py"}
   n17{"tests/test_weather.py"}
   n18{"tests/test_weather_fallback.py"}
-  n19[("JMA climate normals 1991-2020, Sapporo: monthly mean temperature and snowfall")]
-  n20>"www.data.jma.go.jp/obd/stats/etrn/view/nml_sf…"]
-  n22["src/dcopt/heat/v1.py"]
-  n23{"tests/test_coefficients.py"}
-  n24[("Model parameters: prices, efficiencies, temperatures, pipe costs, peak factors")]
-  n25>"docs/data-sources.md"]
-  n27[("OpenStreetMap: boundary, road network, facilities and candidate heat users for the study area")]
-  n28(["ODbL-1.0"])
-  n29>"www.openstreetmap.org/copyright"]
-  n32["scripts/fetch_data.py"]
-  n33["src/dcopt/common/geo.py"]
-  n34["app/pages/1_Warm_Ishikari.py"]
-  n35["app/pages/2_Warm_Ishikari_Map.py"]
-  n36[("Generated results: experiment outputs, proposal exports and map exports")]
-  n37(["MIT + ODbL-1.0 where maps are drawn"])
-  n40["scripts/export_proposals.py"]
-  n41["scripts/export_heat_story.py"]
-  n42["app/pages/3_Warm_Ishikari_Proposals.py"]
-  n43{"tests/test_proposal.py"}
-  n44{"tests/test_properties.py"}
-  n45{"tests/test_bruteforce.py"}
+  n19[("Agent feeds: accepted observations of prices and data-center IT loads, each with its source")]
+  n20>"docs/data-sources.md#agent-feeds"]
+  n22["src/dcopt/feeds/linkup.py"]
+  n23["src/dcopt/feeds/validate.py"]
+  n24["src/dcopt/feeds/store.py"]
+  n25{"tests/test_feeds.py"}
+  n26[("JMA climate normals 1991-2020, Sapporo: monthly mean temperature and snowfall")]
+  n27>"www.data.jma.go.jp/obd/stats/etrn/view/nml_sf…"]
+  n29["src/dcopt/heat/v1.py"]
+  n30{"tests/test_coefficients.py"}
+  n31[("Model parameters: prices, efficiencies, temperatures, pipe costs, peak factors")]
+  n32>"docs/data-sources.md"]
+  n34[("OpenStreetMap: boundary, road network, facilities and candidate heat users for the study area")]
+  n35(["ODbL-1.0"])
+  n36>"www.openstreetmap.org/copyright"]
+  n39["scripts/fetch_data.py"]
+  n40["src/dcopt/common/geo.py"]
+  n41["app/pages/1_Warm_Ishikari.py"]
+  n42["app/pages/2_Warm_Ishikari_Map.py"]
+  n43[("Generated results: experiment outputs, proposal exports and map exports")]
+  n44(["MIT + ODbL-1.0 where maps are drawn"])
+  n47["scripts/export_proposals.py"]
+  n48["scripts/export_heat_story.py"]
+  n49["app/pages/3_Warm_Ishikari_Proposals.py"]
+  n50{"tests/test_proposal.py"}
+  n51{"tests/test_properties.py"}
+  n52{"tests/test_bruteforce.py"}
   n0 -->|under| n1
   n2 -->|feeds| n0
   n0 -->|used_by| n4
@@ -158,36 +164,45 @@ flowchart LR
   n17 -->|checks| n7
   n18 -->|checks| n7
   n6 -->|pins| n7
-  n19 -->|under| n8
+  n19 -->|under| n1
   n20 -->|feeds| n19
-  n19 -->|used_by| n22
-  n19 -->|used_by| n12
-  n19 -->|used_by| n4
+  n22 -->|makes| n19
+  n23 -->|makes| n19
+  n24 -->|makes| n19
+  n19 -->|used_by| n23
+  n25 -->|checks| n19
   n16 -->|checks| n19
-  n23 -->|checks| n19
-  n24 -->|under| n1
-  n25 -->|feeds| n24
-  n24 -->|used_by| n4
-  n24 -->|used_by| n13
-  n5 -->|checks| n24
-  n23 -->|checks| n24
-  n27 -->|under| n28
-  n29 -->|feeds| n27
-  n32 -->|makes| n27
-  n33 -->|makes| n27
-  n27 -->|used_by| n22
-  n27 -->|used_by| n4
-  n27 -->|used_by| n34
-  n27 -->|used_by| n35
-  n5 -->|checks| n27
-  n36 -->|under| n37
-  n14 -->|makes| n36
-  n40 -->|makes| n36
-  n41 -->|makes| n36
-  n36 -->|used_by| n42
-  n43 -->|checks| n36
-  n44 -->|checks| n36
-  n45 -->|checks| n36
+  n6 -->|pins| n19
+  n26 -->|under| n8
+  n27 -->|feeds| n26
+  n26 -->|used_by| n29
+  n26 -->|used_by| n12
+  n26 -->|used_by| n4
+  n16 -->|checks| n26
+  n30 -->|checks| n26
+  n31 -->|under| n1
+  n32 -->|feeds| n31
+  n31 -->|used_by| n4
+  n31 -->|used_by| n13
+  n5 -->|checks| n31
+  n30 -->|checks| n31
+  n34 -->|under| n35
+  n36 -->|feeds| n34
+  n39 -->|makes| n34
+  n40 -->|makes| n34
+  n34 -->|used_by| n29
+  n34 -->|used_by| n4
+  n34 -->|used_by| n41
+  n34 -->|used_by| n42
+  n5 -->|checks| n34
+  n43 -->|under| n44
+  n14 -->|makes| n43
+  n47 -->|makes| n43
+  n48 -->|makes| n43
+  n43 -->|used_by| n49
+  n50 -->|checks| n43
+  n51 -->|checks| n43
+  n52 -->|checks| n43
 ```
 <!-- lineage:end -->
 

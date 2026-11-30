@@ -46,6 +46,21 @@ checks = ["tests/test_data_register.py", "tests/test_weather.py", "tests/test_we
 refresh = "Once a year, after JMA finalises the previous year: extend YEARS in weather.py, run made_by, then --write."
 
 [[dataset]]
+id = "agent-feeds"
+title = "Agent feeds: accepted observations of prices and data-center IT loads, each with its source"
+storage = "git"
+paths = ["data/feeds/observations.csv"]
+terms = "MIT"
+licence = "MIT (our own record of published facts: value, unit, date, URL and a short quote)"
+sources = ["docs/data-sources.md#agent-feeds"]
+made_by = "uv run python -m dcopt.feeds run"
+code = ["src/dcopt/feeds/linkup.py", "src/dcopt/feeds/validate.py", "src/dcopt/feeds/store.py"]
+processing = "Linkup answers one question per parameter (dcopt.feeds.catalog) with a value, unit, date, URL and quote; the validator rejects malformed or implausible answers, flags those a person must check (quote not on the page, large jumps, disagreeing sources) and accepts the rest; export writes the accepted rows here. The first four rows are the values the model already used, seeded from docs/data-sources.md."
+used_by = ["src/dcopt/feeds/validate.py"]
+checks = ["tests/test_feeds.py", "tests/test_data_register.py"]
+refresh = "Run made_by weekly (the kerosene survey is weekly); review flagged rows, then --write and open a pull request."
+
+[[dataset]]
 id = "jma-normals-sapporo"
 title = "JMA climate normals 1991-2020, Sapporo: monthly mean temperature and snowfall"
 storage = "code"

@@ -1,0 +1,5 @@
+id,parameter,value,unit,as_of,source_url,quote,retrieved_utc,agent,status,reason,reviewed_by
+6a4aad9c2b50fbe2,it_load_mw_high:isrd1,10.0,MW,2026-11-23,https://cloud.watch.impress.co.jp/docs/news/2097920.html,,2026-11-23T00:00:00+00:00,seed:model,accepted,seeded from docs/data-sources.md (values checked 2026-11-23),seed
+5e83488e1bbfe309,it_load_mw_high:nttme,1.5,MW,2026-11-23,https://cloud.watch.impress.co.jp/docs/news/2057156.html,,2026-11-23T00:00:00+00:00,seed:model,accepted,seeded from docs/data-sources.md (values checked 2026-11-23),seed
+78f3330ba72e93c8,it_load_mw_high:zed,3.0,MW,2026-11-23,https://cloud.watch.impress.co.jp/docs/news/1627835.html,,2026-11-23T00:00:00+00:00,seed:model,accepted,seeded from docs/data-sources.md (values checked 2026-11-23),seed
+000ea23fc36af40e,kerosene_hokkaido_yen_l,156.8,yen/L,2026-11-16,https://www.enecho.meti.go.jp/statistics/petroleum_and_lpgas/pl007/xlsx/261118.xlsx,,2026-11-23T00:00:00+00:00,seed:model,accepted,seeded from docs/data-sources.md (values checked 2026-11-23),seed

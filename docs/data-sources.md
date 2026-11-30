@@ -47,6 +47,16 @@ This page lists every value the models use, with its source, or marks it as an a
 | Monthly mean temperature and snowfall, Sapporo (station 47412), normals 1991–2020 | JMA: https://www.data.jma.go.jp/obd/stats/etrn/view/nml_sfc_ym.php?prec_no=14&block_no=47412 |
 | Daily mean temperature and snowfall, Sapporo (station 47412), 1976–2025, per weather year | JMA 過去の気象データ検索, the daily view of the same station: https://www.data.jma.go.jp/obd/stats/etrn/view/daily_s1.php?prec_no=14&block_no=47412 (fetched by `dcopt.heat.weather`, one CSV per year, committed under `data/jma/`) |
 
+## Agent feeds
+
+`data/feeds/observations.csv` records accepted values found by the data agents (`dcopt.feeds`). Each row has the value, unit, the date it applies to, the source URL, a quote from that page, which agent proposed it and why the validator accepted it. The first rows repeat values from the tables above, so the model and the feed start out agreeing. The agents never change the model: `uv run python -m dcopt.feeds status` shows where a new accepted value differs from the value the model uses, and a person updates the model and this page together.
+
+| Parameter | Unit | What the agents look for | Value in the model today |
+|---|---|---|---|
+| `kerosene_hokkaido_yen_l` | yen/L | Hokkaido station price in the weekly ANRE survey | 156.8 (`KEROSENE_SURVEY`) |
+| `electricity_hokkaido_high_voltage_yen_kwh` | yen/kWh | Hokkaido Electric Power, high-voltage business price | 25 (assumption) |
+| `it_load_mw_high:<data center>` | MW | Published IT load or capacity of isrd1, sakura, zed, nttme | the high case in `ishikari_sources` |
+
 ## Precedents
 
 | Case | Source |

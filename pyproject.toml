@@ -31,6 +31,9 @@ conic = [
 gurobi = [
     "gurobipy>=14.0.0",
 ]
+feeds = [
+    "neo4j>=5.28",
+]
 
 [dependency-groups]
 dev = [
