@@ -442,6 +442,12 @@ uv run pytest                                          # テスト（地図デ�
 - `uv run python scripts/export_plan_graph.py` は、`scripts/export_heat_network_v2.py` の計画を、分岐点・導管・データセンター・需要家のグラフにして、3つの問いに答えます。データセンターから各需要家までの経路、ある導管が止まると供給を失う需要家、多くの需要家が共有する導管です。4つの表とCypherのスクリプトを `out/plan_graph/` に書き出します。ここまではNetworkXだけで動き、ほかに何も要りません。
 - 同じグラフをグラフデータベースに読み込むことは、任意の追加機能です（[docs/optional-addons.ja.md](docs/optional-addons.ja.md)）。アプリもほかのスクリプトも、それなしで動きます。
 
+**3D地図（試作）**
+- `uv run python scripts/export_map.py` は、`scripts/export_heat_network_v2.py` の計画を港の周りの3D地図に描きます。月ごとの流量を示す導管、つながる需要家、データセンターを、国土地理院の空中写真、地形（5 m / 10 m の標高）、ネットワーク近くの約14,000棟の建物の上に重ねます。書き出すのはCesiumJSで作った1枚のページ `out/map/index.html` です。Googleのサービスも Cesium ion も使いません。
+- 地図の処理（ワーカー）はファイルからは動かないので、ローカルのWebサーバーで開きます：`uv run python -m http.server -d out/map 8000` のあと http://localhost:8000/ 。
+- ページには、計画の切り替え、月の棒グラフ、つながる需要家の一覧（クリックするとその場所へ移動し、月ごとの熱を表示）、地図のボタン（拡大・縮小、回転、北を上に、2D/3D、ネットワーク全体へ戻る）、天気があります。天気は、その月と時刻の太陽と影、気象庁の平年値による雪と雲、または Open-Meteo の現在の天気（任意のボタン）です。古いノートPC向けに軽量モードの切り替えもあります。
+- 建物の高さは国土地理院のデータにないため、建物の種類から推定しています。地面の雪と雲は見た目の効果です。出典：[docs/data-sources.md](docs/data-sources.md#3d-map)。
+
 **アニメーションの作り直し方**
 1. 地図とテーマ1の計画：`uv run python scripts/export_heat_story.py` と `uv run python scripts/export_heat_network_v2.py`
 2. テーマ1：`uv run python scripts/render_readme_animation.py --plan current --lang ja`
@@ -458,9 +464,10 @@ src/dcopt/heat      テーマ1：モデルv1（v1.py）、v2（network.py）、�
 src/dcopt/grid      テーマ2：系統データ（cases.py）、緩和と交流の問題に共通の持ち上げモデル（lifted.py）、緩和（relax.py）、交流の運転点（ac.py）、上限と下限（hosting.py）
 src/dcopt/siting    テーマ3：候補地（candidates.py）、排熱の価値（heat_value.py）、系統までの距離（gridmap.py）、立地のモデル（model.py）
 src/dcopt/matching  テーマ4：需給実績（records.py）、数え方（score.py）、実績をなぞる再計算（system.py）、いちばん安い組み合わせ（portfolio.py）
-src/dcopt/common    共通：道路網（geo.py）、配色（style.py）、データの登録とチェックサム（provenance.py）、LLMの接続（llm.py）、入力の公表値の範囲（evidence.py）、並列の計算（workers.py）
+src/dcopt/common    共通：道路網（geo.py）、配色（style.py）、データの登録とチェックサム（provenance.py）、LLMの接続（llm.py）、入力の公表値の範囲（evidence.py）、並列の計算（workers.py）、ベクトルタイルの読み込み（mvt.py）
 app/                Streamlitのアプリ
 web/heat_story/     アニメーション地図のページ
+web/map/            3D地図のページ（CesiumJSのひな形。scripts/export_map.py が中身を入れる）
 scripts/            データ取得、書き出し、図
 experiments/        再現できる実験（結果は results/ に保存し、コミットしない）
 docs/               定式化、データの出典、図

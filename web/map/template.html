@@ -1,0 +1,714 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HeatX · Cesium 3D draft</title>
+<script src="https://cdn.jsdelivr.net/npm/cesium@1.147.0/Build/Cesium/Cesium.js"></script>
+<link href="https://cdn.jsdelivr.net/npm/cesium@1.147.0/Build/Cesium/Widgets/widgets.css" rel="stylesheet">
+<style>
+  html, body, #view { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #0b1020;
+                      font-family: system-ui, "Noto Sans JP", sans-serif; }
+  .panel { position: absolute; top: 12px; left: 12px; width: 330px; max-height: calc(100% - 24px); overflow: auto; z-index: 5;
+           background: rgba(11,16,32,.88); color: #e8ecf4; border-radius: 10px; padding: 14px 16px; font-size: 13px;
+           box-shadow: 0 4px 20px rgba(0,0,0,.4); }
+  .panel h1 { font-size: 16px; margin: 0 0 2px; }
+  .sub { color: #aab3c5; margin-bottom: 8px; }
+  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: #8792aa; margin: 12px 0 4px; }
+  select, input[type=range] { width: 100%; }
+  select { background: #121a2b; color: #e8ecf4; border: 1px solid #2c3650; border-radius: 6px; padding: 4px; }
+  .kpis { display: flex; gap: 8px; margin: 8px 0; }
+  .kpi { flex: 1; background: #121a2b; border-radius: 8px; padding: 6px 8px; }
+  .kpi b { display: block; font-size: 17px; color: #ffc46b; }
+  .kpi span { color: #aab3c5; font-size: 11px; }
+  .bars { display: flex; align-items: flex-end; gap: 3px; height: 54px; margin-top: 4px; }
+  .bars div { flex: 1; background: #2c3650; border-radius: 2px 2px 0 0; cursor: pointer; }
+  .bars div.on { background: #ffc46b; }
+  .months { display: flex; gap: 3px; color: #6f7a91; font-size: 9px; }
+  .months span { flex: 1; text-align: center; }
+  .wx { background: #121a2b; border-radius: 8px; padding: 8px; color: #cfd6e4; line-height: 1.5; }
+  .wx b { color: #fff; }
+  .seg { display: flex; gap: 4px; margin: 4px 0 6px; }
+  .seg button { flex: 1; }
+  button { background: #2c3650; color: #e8ecf4; border: 0; border-radius: 6px; padding: 5px 10px; cursor: pointer; }
+  button.on { background: #ffc46b; color: #0b1020; font-weight: 600; }
+  label { display: block; color: #aab3c5; }
+  .legend div { display: flex; align-items: center; gap: 6px; margin: 2px 0; color: #aab3c5; font-size: 12px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; flex: none; }
+  .note { color: #6f7a91; font-size: 11px; margin-top: 10px; line-height: 1.4; }
+  #status { position: absolute; bottom: 34px; left: 50%; transform: translateX(-50%); z-index: 5; background: rgba(11,16,32,.85);
+            color: #e8ecf4; padding: 6px 12px; border-radius: 8px; font-size: 12px; }
+  .cesium-viewer-bottom { opacity: .7; }
+  details > summary { list-style: none; cursor: pointer; font-size: 12px; text-transform: uppercase; letter-spacing: .06em;
+                      color: #8792aa; margin: 12px 0 4px; user-select: none; }
+  details > summary::-webkit-details-marker { display: none; }
+  details > summary::before { content: "▸ "; } details[open] > summary::before { content: "▾ "; }
+  /* sites tracker */
+  .sites { display: flex; flex-direction: column; gap: 2px; max-height: 230px; overflow: auto; }
+  .site { display: grid; grid-template-columns: 12px 1fr auto; gap: 6px; align-items: center; padding: 4px 6px; border-radius: 6px;
+          cursor: pointer; color: #cfd6e4; font-size: 12px; }
+  .site:hover, .site.on { background: #1d2740; }
+  .site.on { outline: 1px solid #ffc46b; }
+  .site .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .site .v { color: #ffc46b; font-variant-numeric: tabular-nums; }
+  .site .bar { grid-column: 2 / 4; height: 3px; background: #2c3650; border-radius: 2px; overflow: hidden; }
+  .site .bar i { display: block; height: 100%; background: #ffb04d; }
+  /* map controls, Google Maps style */
+  .ctl { position: absolute; right: 14px; bottom: 44px; z-index: 6; display: flex; flex-direction: column; gap: 10px; align-items: center; }
+  .ctl .grp { display: flex; flex-direction: column; background: #fff; border-radius: 8px; box-shadow: 0 1px 4px rgba(0,0,0,.3); overflow: hidden; }
+  .ctl .grp.row { flex-direction: row; }
+  .ctl button { width: 40px; height: 40px; padding: 0; border-radius: 0; background: #fff; color: #444; display: grid; place-items: center;
+                font: 600 13px system-ui, sans-serif; }
+  .ctl button:hover { background: #f1f3f4; color: #111; }
+  .ctl .grp button + button { border-top: 1px solid #e3e3e3; }
+  .ctl .grp.row button + button { border-top: 0; border-left: 1px solid #e3e3e3; }
+  .ctl .round { border-radius: 50%; box-shadow: 0 1px 4px rgba(0,0,0,.3); }
+  .ctl svg { width: 20px; height: 20px; }
+  #needle { transition: transform .15s linear; }
+  /* info card for the selected site / pipe / data center */
+  .card { position: absolute; top: 12px; right: 14px; width: 300px; z-index: 6; background: #fff; color: #1f2430; border-radius: 10px;
+          box-shadow: 0 2px 12px rgba(0,0,0,.35); padding: 14px 16px 12px; font-size: 13px; }
+  .card.hidden { display: none; }
+  .card .kick { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: #6b7280; display: flex; align-items: center; gap: 6px; }
+  .card h3 { margin: 4px 24px 8px 0; font-size: 16px; line-height: 1.3; }
+  .card .x { position: absolute; top: 8px; right: 8px; width: 28px; height: 28px; padding: 0; background: transparent; color: #6b7280; font-size: 18px; }
+  .card .x:hover { background: #f1f3f4; }
+  .card dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; margin: 0 0 8px; }
+  .card dt { color: #6b7280; } .card dd { margin: 0; font-weight: 600; }
+  .card .badge { background: #fff3d6; color: #8a5300; border-radius: 4px; padding: 1px 6px; font-size: 11px; font-weight: 600; }
+  .card .spark { display: flex; align-items: flex-end; gap: 2px; height: 42px; margin: 4px 0 2px; }
+  .card .spark div { flex: 1; background: #d7dbe3; border-radius: 2px 2px 0 0; }
+  .card .spark div.on { background: #ff7a1a; }
+  .card .sl { display: flex; gap: 2px; color: #9aa1ad; font-size: 9px; } .card .sl span { flex: 1; text-align: center; }
+  .card .acts { display: flex; gap: 6px; margin-top: 10px; }
+  .card .acts button { flex: 1; background: #1a73e8; color: #fff; font-weight: 600; }
+  .card .acts button.sec { background: #eef2f8; color: #1a3d7a; }
+  @media (max-width: 900px) { .panel { width: calc(100% - 24px); max-height: 42%; } .card { top: auto; bottom: 12px; left: 12px; right: 70px; width: auto; } }
+</style>
+</head>
+<body>
+<div id="view"></div>
+<div id="status">Loading terrain and buildings…</div>
+<div class="panel">
+  <h1>HeatX · Cesium 3D (draft)</h1>
+  <div class="sub">石狩湾新港 · waste-heat network, model v2 · no Google, no Cesium ion</div>
+  <select id="plan"></select>
+  <div class="kpis">
+    <div class="kpi"><b id="k-sites"></b><span>sites served</span></div>
+    <div class="kpi"><b id="k-km"></b><span>km of pipe</span></div>
+    <div class="kpi"><b id="k-net"></b><span>M yen / yr</span></div>
+  </div>
+  <div style="display:flex;justify-content:space-between;align-items:center">
+    <span><b id="m-name"></b> · heat delivered <b id="m-val" style="color:#ffc46b"></b> MWh</span>
+    <button id="play">▶</button>
+  </div>
+  <div class="bars" id="bars"></div>
+  <div class="months" id="mlabels"></div>
+
+  <details open><summary>Sites</summary>
+  <div class="sites" id="sites"></div>
+  </details>
+
+  <details open><summary>Weather</summary>
+  <div class="seg"><button id="w-normal" class="on">Month (climate normal)</button><button id="w-live">Live now</button></div>
+  <div class="wx" id="wx"></div>
+  <label style="margin-top:6px">Time of day: <b id="hour-l"></b> JST <input type="range" id="hour" min="6" max="18" step="0.5" value="11"></label>
+  <label><input type="checkbox" id="t-snow" checked> Falling snow</label>
+  <label><input type="checkbox" id="t-cover" checked> Snow on the ground (illustrative)</label>
+  <label><input type="checkbox" id="t-cloud" checked> Clouds</label>
+  <label><input type="checkbox" id="t-shadow" checked> Sun shadows</label>
+  </details>
+
+  <details open><summary>View</summary>
+  <div class="seg"><button data-view="overview" class="on">Overview</button><button data-view="topdown">Top-down</button><button data-view="port">Data centers</button></div>
+  <label><input type="checkbox" id="t-focus" checked> Focus: mute the map behind the network</label>
+  <label><input type="checkbox" id="t-lite"> Lite mode: faster on older laptops (reloads)</label>
+  </details>
+
+  <details><summary>Layers and legend</summary>
+  <label><input type="checkbox" id="t-bld" checked> Buildings (GSI, estimated heights)</label>
+  <label><input type="checkbox" id="t-cand" checked> Unconnected candidates</label>
+  <div class="legend" style="margin-top:6px">
+    <div><span class="dot" style="background:#ff7a45"></span>Data center (tall = operating; position approximate)</div>
+    <div><span class="dot" style="background:#0ca30c"></span>Greenhouses, fish farm</div>
+    <div><span class="dot" style="background:#d55181"></span>Buildings: public, pools, schools, hotels</div>
+    <div><span class="dot" style="background:#3987e5"></span>Snow melting</div>
+    <div><span style="width:18px;height:4px;background:#ffc46b;display:inline-block"></span>Pipe: width = size, glow = month's flow</div>
+  </div>
+  <div class="note">All numbers are model estimates from public data and stated assumptions; several sites and data-center
+    positions are assumptions or placeholders (click a marker). Climate normals: JMA 1991–2020, Sapporo. Live weather:
+    Open-Meteo. Ground snow and clouds are visual effects, not measurements. Aerial photo, terrain (5 m / 10 m DEM) and
+    building outlines: 出典：国土地理院ウェブサイト (GSI). Processed by Team Data Center: building heights estimated
+    from the GSI building class, ground heights sampled from the DEM.</div>
+</div>
+<div class="card hidden" id="card"><button class="x" id="card-x" title="Close">×</button><div id="card-body"></div></div>
+<div class="ctl">
+  <button class="round" id="c-north" title="Reset north (drag with right mouse or Ctrl+drag to rotate)">
+    <svg viewBox="0 0 24 24"><g id="needle"><path d="M12 2l4 10h-8z" fill="#e53935"/><path d="M12 22l-4-10h8z" fill="#9e9e9e"/></g></svg></button>
+  <div class="grp row">
+    <button id="c-rotl" title="Rotate left"><svg viewBox="0 0 24 24"><path d="M7 7a7 7 0 1 1-2 5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 4v5h5" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
+    <button id="c-rotr" title="Rotate right"><svg viewBox="0 0 24 24"><path d="M17 7a7 7 0 1 0 2 5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M21 4v5h-5" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
+  </div>
+  <div class="grp"><button id="c-tilt" title="Switch between tilted 3D and straight-down 2D">2D</button></div>
+  <div class="grp">
+    <button id="c-in" title="Zoom in"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.4"/></svg></button>
+    <button id="c-out" title="Zoom out"><svg viewBox="0 0 24 24"><path d="M5 12h14" stroke="currentColor" stroke-width="2.4"/></svg></button>
+  </div>
+  <div class="grp">
+    <button id="c-home" title="Back to the whole network"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" fill="currentColor"/><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 1v3M12 20v3M1 12h3M20 12h3" stroke="currentColor" stroke-width="2"/></svg></button>
+    <button id="c-full" title="Full screen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
+  </div>
+</div>
+<script>
+const DATA = __PLANS__;
+const BLD = __BLD__;
+const SNOW_CM = [137, 116, 74, 6, 0, 0, 0, 0, 0, 1, 30, 113];      // JMA normals 1991-2020, Sapporo (dcopt.heat.v1.SNOW)
+const MONTHS = DATA.months;
+const GROUP = {greenhouse: "farm", new_greenhouse: "farm", aquaculture: "farm", snow: "snow"};
+const COLOR = {farm: "#0ca30c", building: "#d55181", snow: "#3987e5"};
+const DN_W = {50: 5, 80: 6, 100: 7, 150: 8, 200: 10, 250: 12};
+const DC_SHORT = {isrd1: "No. 1", sakura: "Sakura", zed: "ZED", nttme: "NTT-ME"};
+const BLD_H = {3101: 7, 3102: 13, 3103: 36, 3111: 4, 3112: 6};    // estimates per GSI class, not measured
+const q = new URLSearchParams(location.search);
+const LITE = q.has("lite"), BMAX = q.has("bmax") ? +q.get("bmax") : Infinity;   // test switches for slow machines
+let planKey = q.get("plan") || "current", month = q.has("month") ? +q.get("month") : 0, playing = false;
+let wxMode = "normal", live = null;
+const $ = id => document.getElementById(id);
+const C = Cesium;
+
+// ---------- viewer without Google or Cesium ion ----------
+if (location.protocol === "file:") {
+  $("status").innerHTML = "This page must be served over http: Cesium's workers do not start from a file. " +
+    "Run <code>uv run python -m http.server -d out/map 8000</code>, then open <b>http://localhost:8000/</b>";
+  $("status").style.cssText += ";bottom:auto;top:40%;font-size:14px;padding:14px 18px;max-width:560px;text-align:center";
+}
+C.Ion.defaultAccessToken = "";
+const GSI = "https://cyberjapandata.gsi.go.jp/xyz/";
+const gsiCredit = new C.Credit('<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank">国土地理院</a>');
+
+// Terrain: GSI DEM PNG tiles (height = (R*65536 + G*256 + B) * 0.01 m), 5 m laser DEM at z15 where available.
+// Decode GSI's 8-bit RGB PNGs ourselves instead of reading them back from a canvas: canvas reads can be altered
+// (colour management, or Brave's anti-fingerprinting noise), and one unit of red is 655 m of height, so a tiny change makes a spike.
+async function inflate(bytes) {
+  const s = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate"));
+  return new Uint8Array(await new Response(s).arrayBuffer());
+}
+async function decodePNG(buf) {
+  const b = new Uint8Array(buf), dv = new DataView(buf);
+  let p = 8, w = 0, h = 0, ct = 0, depth = 0;
+  const idat = [];
+  while (p < b.length) {
+    const len = dv.getUint32(p), type = String.fromCharCode(b[p + 4], b[p + 5], b[p + 6], b[p + 7]);
+    if (type === "IHDR") { w = dv.getUint32(p + 8); h = dv.getUint32(p + 12); depth = b[p + 16]; ct = b[p + 17]; }
+    else if (type === "IDAT") idat.push(b.subarray(p + 8, p + 8 + len));
+    else if (type === "IEND") break;
+    p += 12 + len;
+  }
+  if (depth !== 8 || (ct !== 2 && ct !== 6)) throw new Error(`unsupported PNG ${depth}/${ct}`);
+  const bpp = ct === 6 ? 4 : 3, stride = w * bpp;
+  const raw = await inflate(new Blob(idat));
+  const out = new Uint8Array(h * stride);
+  for (let y = 0; y < h; y++) {
+    const f = raw[y * (stride + 1)], src = y * (stride + 1) + 1, dst = y * stride, up = dst - stride;
+    for (let x = 0; x < stride; x++) {
+      const a = x >= bpp ? out[dst + x - bpp] : 0, c = y ? out[up + x] : 0, d = x >= bpp && y ? out[up + x - bpp] : 0;
+      let v = raw[src + x];
+      if (f === 1) v += a; else if (f === 2) v += c; else if (f === 3) v += (a + c) >> 1;
+      else if (f === 4) { const pa = Math.abs(c - d), pb = Math.abs(a - d), pc = Math.abs(a + c - 2 * d);
+        v += pa <= pb && pa <= pc ? a : pb <= pc ? c : d; }
+      out[dst + x] = v & 255;
+    }
+  }
+  return {w, h, bpp, data: out};
+}
+const demCache = new Map();
+function demTile(kind, z, x, y) {
+  const key = `${kind}/${z}/${x}/${y}`;
+  if (!demCache.has(key)) demCache.set(key, (async () => {
+    const r = await fetch(`${GSI}${kind}/${z}/${x}/${y}.png`);
+    if (!r.ok) return null;
+    const png = await decodePNG(await r.arrayBuffer());
+    const d = png.data, n = png.w * png.h, h = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const o = i * png.bpp, v = d[o] * 65536 + d[o + 1] * 256 + d[o + 2];
+      h[i] = v === 8388608 ? 0 : (v > 8388608 ? v - 16777216 : v) * 0.01;
+    }
+    // backstop: any pixel more than 150 m off all four neighbours is a bad read, not a cliff
+    const W = png.w;
+    for (let yy = 1; yy < png.h - 1; yy++) for (let xx = 1; xx < W - 1; xx++) {
+      const i = yy * W + xx, nb = [h[i - 1], h[i + 1], h[i - W], h[i + W]];
+      if (nb.every(v => Math.abs(h[i] - v) > 150)) h[i] = nb.sort((a, b) => a - b)[1];
+    }
+    return h;
+  })().catch(e => { console.warn("DEM", key, e); return null; }));
+  return demCache.get(key);
+}
+const N = 65;
+const terrain = new C.CustomHeightmapTerrainProvider({
+  width: N, height: N, tilingScheme: new C.WebMercatorTilingScheme(), credit: gsiCredit,
+  callback: async (x, y, level) => {
+    const out = new Float32Array(N * N);
+    if (level < 2) return out;
+    // pick source tile: dem5a z15 (fallback dem_png z14) for deep levels, dem_png at the same level otherwise
+    let src = null, z = Math.min(level, 15), kind = level >= 15 ? "dem5a_png" : "dem_png";
+    for (const [k, zz] of level >= 15 ? [["dem5a_png", 15], ["dem_png", 14]] : [["dem_png", Math.min(level, 14)]]) {
+      const s = level - zz, h = await demTile(k, zz, x >> s, y >> s);
+      if (h) { src = {h, s, zz}; break; }
+    }
+    if (!src) return out;
+    const k = 1 << src.s, span = 256 / k, ox = (x % k) * span, oy = (y % k) * span;
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      const px = Math.min(255, Math.round(ox + i / (N - 1) * span - (i === N - 1 ? 0.5 : 0)));
+      const py = Math.min(255, Math.round(oy + j / (N - 1) * span - (j === N - 1 ? 0.5 : 0)));
+      out[j * N + i] = src.h[py * 256 + px];
+    }
+    return out;
+  }
+});
+
+const viewer = new C.Viewer("view", {
+  baseLayer: new C.ImageryLayer(new C.UrlTemplateImageryProvider({
+    url: GSI + "seamlessphoto/{z}/{x}/{y}.jpg", maximumLevel: 18, credit: gsiCredit})),
+  terrainProvider: terrain,
+  baseLayerPicker: false, geocoder: false, timeline: false, animation: false, sceneModePicker: false,
+  navigationHelpButton: false, homeButton: false, fullscreenButton: false, selectionIndicator: false,
+  infoBox: false, shadows: !LITE, terrainShadows: C.ShadowMode.RECEIVE_ONLY, msaaSamples: LITE ? 1 : 4,
+});
+const scene = viewer.scene, globe = scene.globe;
+globe.enableLighting = true;
+globe.depthTestAgainstTerrain = true;
+globe.maximumScreenSpaceError = 1.5;
+scene.highDynamicRange = false;
+viewer.shadowMap.softShadows = true;
+viewer.shadowMap.size = LITE ? 1024 : 2048;
+viewer.shadowMap.maximumDistance = 6000;
+viewer.clock.shouldAnimate = true;
+const baseImagery = viewer.imageryLayers.get(0);
+if (LITE) { viewer.resolutionScale = 0.8; globe.maximumScreenSpaceError = 2.5; }
+viewer.cesiumWidget.screenSpaceEventHandler.removeInputAction(C.ScreenSpaceEventType.LEFT_DOUBLE_CLICK);  // no entity tracking
+
+// ---------- camera: slightly angled top-down over the network ----------
+function networkSphere(sitesToo = true) {
+  const plan = DATA.plans[planKey], pts = [];
+  for (const p of plan.pipes) for (const [lon, lat] of p.path) pts.push(C.Cartesian3.fromDegrees(lon, lat, 5));
+  if (sitesToo) for (const s of plan.sites) if (s.dc) pts.push(C.Cartesian3.fromDegrees(s.lon, s.lat, 5));
+  for (const d of DATA.dcs) pts.push(C.Cartesian3.fromDegrees(d.lon, d.lat, 5));
+  return C.BoundingSphere.fromPoints(pts);
+}
+const VIEWS = {
+  overview: () => ({sphere: networkSphere(), heading: -8, pitch: -62, k: 3.0}),
+  topdown:  () => ({sphere: networkSphere(), heading: 0, pitch: -88, k: 3.1}),
+  port:     () => {                                         // data centers plus the first ~1.5 km of pipe around them
+    const dcs = DATA.dcs.map(d => C.Cartesian3.fromDegrees(d.lon, d.lat, 5)), c = C.BoundingSphere.fromPoints(dcs).center, pts = [...dcs];
+    for (const p of DATA.plans[planKey].pipes) for (const [lon, lat] of p.path) {
+      const x = C.Cartesian3.fromDegrees(lon, lat, 5); if (C.Cartesian3.distance(x, c) < 1500) pts.push(x); }
+    return {sphere: C.BoundingSphere.fromPoints(pts), heading: -20, pitch: -55, k: 2.4};
+  },
+};
+function goView(name, fly = true) {
+  const v = VIEWS[name](), range = Math.max(v.min || 0, v.sphere.radius * v.k);
+  // keep the network centred in the part of the screen the panel does not cover: move the look-at point left
+  const panelPx = innerWidth > 900 ? 350 : 0, h = C.Math.toRadians(v.heading);
+  const shift = 2 * range * Math.tan(viewer.camera.frustum.fov / 2) * (panelPx / 2) / innerWidth;
+  const enu = C.Transforms.eastNorthUpToFixedFrame(v.sphere.center);
+  const left = C.Matrix4.multiplyByPointAsVector(enu, new C.Cartesian3(-Math.cos(h) * shift, Math.sin(h) * shift, 0), new C.Cartesian3());
+  const sphere = new C.BoundingSphere(C.Cartesian3.add(v.sphere.center, left, new C.Cartesian3()), v.sphere.radius);
+  const opts = {offset: new C.HeadingPitchRange(h, C.Math.toRadians(v.pitch), range)};
+  if (fly) viewer.camera.flyToBoundingSphere(sphere, {...opts, duration: 1.6});
+  else { viewer.camera.viewBoundingSphere(sphere, opts.offset); viewer.camera.lookAtTransform(C.Matrix4.IDENTITY); }
+  document.querySelectorAll("[data-view]").forEach(b => b.classList.toggle("on", b.dataset.view === name));
+}
+if (q.has("cam")) {
+  const cam = q.get("cam").split(",").map(Number);
+  viewer.camera.setView({destination: C.Cartesian3.fromDegrees(cam[0], cam[1], cam[2]),
+    orientation: {heading: C.Math.toRadians(cam[3]), pitch: C.Math.toRadians(cam[4]), roll: 0}});
+}
+
+// ---------- buildings: one batched primitive, muted so the model layers stand out ----------
+function buildBuildings() {
+  const inst = [];
+  for (const r of BLD.b.slice(0, BMAX)) {
+    const code = r[0], base = r[1], h = BLD_H[code] || 7, pos = [];
+    for (let i = 2; i < r.length; i += 2) pos.push(r[i], r[i + 1]);
+    if (pos.length < 6) continue;
+    const shade = code === 3102 || code === 3103 ? "#c9ccd3" : code >= 3111 ? "#9fa4ad" : "#b6bac2";
+    inst.push(new C.GeometryInstance({
+      geometry: new C.PolygonGeometry({
+        polygonHierarchy: new C.PolygonHierarchy(C.Cartesian3.fromDegreesArray(pos)),
+        height: base - 1.5, extrudedHeight: base + h, vertexFormat: C.PerInstanceColorAppearance.VERTEX_FORMAT}),
+      attributes: {color: C.ColorGeometryInstanceAttribute.fromColor(C.Color.fromCssColorString(shade))}}));
+  }
+  return scene.primitives.add(new C.Primitive({geometryInstances: inst, asynchronous: true, releaseGeometryInstances: true,
+    appearance: new C.PerInstanceColorAppearance({translucent: false, closed: true}), shadows: C.ShadowMode.ENABLED}));
+}
+const buildings = buildBuildings();
+
+// ---------- model overlay ----------
+const overlay = new C.CustomDataSource("overlay");
+viewer.dataSources.add(overlay);
+const NAVY = C.Color.fromCssColorString("#0b1020");
+const tag = (text, color, big) => ({                      // label on a dark pill, never hidden by terrain or buildings
+  text, font: `${big ? 600 : 500} ${big ? 14 : 12}px system-ui, sans-serif`, fillColor: C.Color.WHITE,
+  showBackground: true, backgroundColor: NAVY.withAlpha(0.82), backgroundPadding: new C.Cartesian2(7, 4),
+  horizontalOrigin: C.HorizontalOrigin.CENTER, verticalOrigin: C.VerticalOrigin.BOTTOM, pixelOffset: new C.Cartesian2(0, -6),
+  disableDepthTestDistance: Number.POSITIVE_INFINITY, eyeOffset: new C.Cartesian3(0, 0, -50),
+  scaleByDistance: new C.NearFarScalar(1500, 1.0, 9000, 0.75),
+  distanceDisplayCondition: new C.DistanceDisplayCondition(0, big ? 30000 : 14000)});
+const INFO = new Map();                                   // entity id -> {type, data, pos}
+const siteEntity = new Map();                             // site name -> its marker entity (for the tracker list)
+// Data centers: tall glowing pillars with a name tag on top.
+DATA.dcs.forEach(d => {
+  const op = d.status === "operating", h = op ? 140 : 70, col = C.Color.fromCssColorString(op ? "#ff6a2b" : "#b07a62");
+  const dcE = overlay.entities.add({name: d.name_en, position: C.Cartesian3.fromDegrees(d.lon, d.lat, h / 2),
+    cylinder: {length: h, topRadius: 32, bottomRadius: 32, heightReference: C.HeightReference.RELATIVE_TO_GROUND,
+               material: col.withAlpha(op ? 0.95 : 0.7), outline: true, outlineColor: C.Color.WHITE.withAlpha(0.6)},
+    description: `${d.status}<br><i>Position: ${d.where}</i>`});
+  const dcL = overlay.entities.add({position: C.Cartesian3.fromDegrees(d.lon, d.lat, h + 8),
+    label: {...tag(`${DC_SHORT[d.key] || d.name_en}${op ? "" : " (planned)"}`, col, true), fillColor: C.Color.fromCssColorString("#ffd2b8")}});
+  const info = {type: "dc", data: d, pos: C.Cartesian3.fromDegrees(d.lon, d.lat, 5)};
+  INFO.set(dcE.id, info); INFO.set(dcL.id, info); siteEntity.set("dc:" + d.key, dcE);
+});
+let planEnts = [], candEnts = [];
+const pulse = () => 0.5 + 0.5 * Math.sin(Date.now() / 450);
+let tick = 0;
+scene.preUpdate.addEventListener(() => { tick++; });
+// Pipes float 4 m above the sampled ground and stay visible (dimmed) where buildings are in front of them.
+const groundCache = new Map();
+async function lift(path) {
+  const key = JSON.stringify(path);
+  if (!groundCache.has(key)) {
+    const carto = path.map(([lon, lat]) => C.Cartographic.fromDegrees(lon, lat));
+    try { await C.sampleTerrain(terrain, 14, carto); } catch (e) { carto.forEach(c => c.height = 5); }
+    groundCache.set(key, carto.map(c => C.Cartesian3.fromRadians(c.longitude, c.latitude, (c.height || 0) + 4)));
+  }
+  return groundCache.get(key);
+}
+
+async function drawPlan() {
+  const plan = DATA.plans[planKey];
+  const peak = Math.max(...plan.pipes.flatMap(p => p.monthly)) || 1;
+  const lifted = await Promise.all(plan.pipes.map(p => lift(p.path)));
+  for (const e of planEnts) { overlay.entities.remove(e); INFO.delete(e.id); }
+  planEnts = []; candEnts = [];
+  for (const k of [...siteEntity.keys()]) if (!k.startsWith("dc:")) siteEntity.delete(k);
+  const add = (e, info) => { const ent = overlay.entities.add(e); planEnts.push(ent); if (info) INFO.set(ent.id, info); return ent; };
+  plan.pipes.forEach((p, i) => {
+    const rel = () => p.monthly[month] / peak, w = DN_W[p.dn] || 8;
+    const desc = new C.CallbackProperty(() => `DN${p.dn}, ${p.km} km<br>${MONTHS[month]}: ${p.monthly[month].toLocaleString()} MWh`, false);
+    const orange = C.Color.fromCssColorString("#ff7a1a");
+    // soft halo: plain translucent orange. Cesium's glow material burns its centre line to white, which covered the
+    // moving dashes on the busiest pipes, so it is not used here.
+    const pinfo = {type: "pipe", data: p, pos: lifted[i][Math.floor(lifted[i].length / 2)]};
+    add({name: `Pipe DN${p.dn}`, description: desc, polyline: {positions: lifted[i], width: w * 3.2, arcType: C.ArcType.NONE,
+      material: new C.ColorMaterialProperty(new C.CallbackProperty(() => orange.withAlpha((0.12 + 0.22 * rel()) * (0.75 + 0.25 * pulse())), false))}}, pinfo);
+    // solid pipe body with a dark edge
+    add({name: `Pipe DN${p.dn}`, description: desc, polyline: {positions: lifted[i], width: w * 1.3, arcType: C.ArcType.NONE,
+      material: new C.PolylineOutlineMaterialProperty({outlineWidth: 1.5, outlineColor: NAVY.withAlpha(0.8),
+        color: new C.CallbackProperty(() => orange.withAlpha(0.7 + 0.3 * rel()), false)}),
+      depthFailMaterial: new C.ColorMaterialProperty(orange.withAlpha(0.55))}}, pinfo);
+    // Moving dashes. Also drawn where buildings or terrain are in front (depthFailMaterial); without that the
+    // core line, only 4 m up, was hidden in built-up blocks and the animation showed only in open areas.
+    const dash = alpha => new C.PolylineDashMaterialProperty({color: C.Color.fromCssColorString("#fffbe8").withAlpha(alpha),
+      gapColor: C.Color.TRANSPARENT, dashLength: 28, dashPattern: new C.CallbackProperty(() => {   // rotate the 16-bit pattern
+        const s = Math.floor(tick / 3) % 16, base = 0b0000000011111111; return ((base << s) | (base >>> (16 - s))) & 0xffff; }, false)});
+    add({name: `Pipe DN${p.dn}`, description: desc, polyline: {positions: lifted[i], width: Math.max(3, w * 0.5),
+      arcType: C.ArcType.NONE, material: dash(1), depthFailMaterial: dash(0.75)}}, pinfo);
+  });
+  for (const s of plan.sites) {
+    const served = s.dc !== null, col = C.Color.fromCssColorString(COLOR[GROUP[s.kind] || "building"]);
+    const desc = new C.CallbackProperty(() => `${s.kind}${s.assumed ? " · <i>assumed site</i>" : ""}<br>Demand ≈ ${s.annual.toLocaleString()} MWh/yr<br>` +
+      (served ? `Served by: ${s.dc}<br>${MONTHS[month]}: ${s.served[month].toLocaleString()} MWh` : "Not connected in this plan"), false);
+    const sinfo = {type: "site", data: s, pos: C.Cartesian3.fromDegrees(s.lon, s.lat, 5)};
+    if (!served) {
+      candEnts.push(add({name: s.name_en, description: desc, show: $("t-cand").checked, position: C.Cartesian3.fromDegrees(s.lon, s.lat),
+        point: {pixelSize: 8, color: col.withAlpha(0.15), outlineColor: col.withAlpha(0.8), outlineWidth: 2,
+                heightReference: C.HeightReference.CLAMP_TO_GROUND, disableDepthTestDistance: Number.POSITIVE_INFINITY,
+                distanceDisplayCondition: new C.DistanceDisplayCondition(0, 12000)}}, sinfo));
+      continue;
+    }
+    const size = 14 + 16 * Math.sqrt(s.annual / 5000), pinH = 45 + 60 * Math.sqrt(s.annual / 5000);
+    const marker = add({name: s.name_en, description: desc, position: C.Cartesian3.fromDegrees(s.lon, s.lat, pinH),
+      point: {pixelSize: size, color: col, outlineColor: C.Color.WHITE, outlineWidth: 3,
+              heightReference: C.HeightReference.RELATIVE_TO_GROUND, disableDepthTestDistance: Number.POSITIVE_INFINITY},
+      label: {...tag(s.name_en.replace(/ \(.*\)$/, ""), col), pixelOffset: new C.Cartesian2(0, -size / 2 - 6),
+              heightReference: C.HeightReference.RELATIVE_TO_GROUND}}, sinfo);
+    siteEntity.set(s.name_en, marker);
+    add({name: s.name_en, description: desc, polyline: {width: 3, arcType: C.ArcType.NONE,   // pin from roof level up to the marker
+      positions: [C.Cartesian3.fromDegrees(s.lon, s.lat, 5), C.Cartesian3.fromDegrees(s.lon, s.lat, 5 + pinH)],
+      material: col.withAlpha(0.9), depthFailMaterial: col.withAlpha(0.45)}}, sinfo);
+  }
+  renderSites();
+  if (selected && selected.type === "site") {               // keep the card on the same site after a plan switch
+    const s = plan.sites.find(x => x.name_en === selected.data.name_en);
+    if (s) select({type: "site", data: s, pos: selected.pos}); else select(null);
+  }
+}
+
+// ---------- weather ----------
+// Sun: Cesium computes the sun position from the clock; set the 15th of the month at the chosen hour (JST).
+function setSun() {
+  const hr = +$("hour").value, hh = String(Math.floor(hr)).padStart(2, "0"), mm = hr % 1 ? "30" : "00";
+  const date = wxMode === "live" && live ? live.time.slice(0, 10) : `2026-${String(month + 1).padStart(2, "0")}-15`;
+  viewer.clock.currentTime = C.JulianDate.fromIso8601(`${date}T${hh}:${mm}:00+09:00`);
+  $("hour-l").textContent = `${hh}:${mm}`;
+}
+// Snow particles around the camera; rate from snowfall (normal: monthly cm; live: cm in the last 15 min), drift from wind.
+const flake = (() => { const c = document.createElement("canvas"); c.width = c.height = 32; const g = c.getContext("2d");
+  const r = g.createRadialGradient(16, 16, 0, 16, 16, 16); r.addColorStop(0, "rgba(255,255,255,1)"); r.addColorStop(1, "rgba(255,255,255,0)");
+  g.fillStyle = r; g.fillRect(0, 0, 32, 32); return c.toDataURL(); })();
+const SNOW_R = 1500;
+let wind = new C.Cartesian3(0, 0, 0);
+const g0 = new C.Cartesian3(), w0 = new C.Cartesian3();
+const snow = scene.primitives.add(new C.ParticleSystem({
+  modelMatrix: C.Matrix4.fromTranslation(viewer.camera.positionWC), minimumSpeed: -1, maximumSpeed: 0, lifetime: 12,
+  emitter: new C.SphereEmitter(SNOW_R), startScale: 0.6, endScale: 1, image: flake, emissionRate: 0,
+  startColor: C.Color.WHITE.withAlpha(0), endColor: C.Color.WHITE.withAlpha(1),
+  minimumImageSize: new C.Cartesian2(5, 5), maximumImageSize: new C.Cartesian2(11, 11),
+  updateCallback: (p, dt) => {
+    C.Cartesian3.normalize(p.position, g0);
+    C.Cartesian3.multiplyByScalar(g0, -6 * dt * (0.6 + Math.random()), g0);
+    C.Cartesian3.multiplyByScalar(wind, dt * 0.25, w0);
+    C.Cartesian3.add(p.velocity, g0, p.velocity);
+    C.Cartesian3.add(p.velocity, w0, p.velocity);
+    const d = C.Cartesian3.distance(viewer.camera.positionWC, p.position);
+    p.endColor.alpha = d > SNOW_R ? 0 : Math.min(1, 1.1 - d / SNOW_R);
+  }}));
+scene.preUpdate.addEventListener(() => { snow.modelMatrix = C.Matrix4.fromTranslation(viewer.camera.positionWC, snow.modelMatrix); });
+
+const clouds = scene.primitives.add(new C.CloudCollection({noiseDetail: 16.0}));
+function setClouds(cover) {          // cover 0..1
+  clouds.removeAll();
+  if (!$("t-cloud").checked || cover <= 0) return;
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;   // fixed layout, no flicker
+  const n = Math.round(60 * cover);
+  for (let i = 0; i < n; i++) {
+    const sx = 1800 + 2500 * rnd();
+    clouds.add({position: C.Cartesian3.fromDegrees(141.12 + 0.4 * rnd(), 43.21 + 0.2 * rnd(), 2200 + 900 * rnd()),
+      scale: new C.Cartesian2(sx, sx * (0.35 + 0.15 * rnd())), maximumSize: new C.Cartesian3(50, 14, 13),
+      slice: 0.3 + 0.3 * rnd(), brightness: 0.85 + 0.15 * rnd()});
+  }
+}
+
+function weather() {
+  let tempC, snowRate, cover, snowGround, text;
+  if (wxMode === "live" && live) {
+    const c = live;
+    tempC = c.temperature_2m;
+    snowRate = Math.min(1, c.snowfall / 0.3);                // 0.3 cm per 15 min = heavy
+    cover = c.cloud_cover / 100;
+    snowGround = tempC < 3 && (c.snowfall > 0 || month <= 2 || month === 11);
+    const dir = c.wind_direction_10m, sp = c.wind_speed_10m;
+    text = `<b>Live · ${c.time.replace("T", " ")} JST</b><br>${tempC} °C · cloud ${c.cloud_cover} % · snowfall ${c.snowfall} cm/15 min<br>` +
+           `Wind ${sp} m/s from ${dir}° (snow drifts with it)`;
+    setWind(sp, dir);
+  } else {
+    tempC = DATA.temp[month];
+    snowRate = SNOW_CM[month] / 137;
+    cover = SNOW_CM[month] > 0 ? 0.25 + 0.5 * snowRate : 0.15;
+    snowGround = SNOW_CM[month] >= 30 && tempC < 2;
+    text = `<b>${MONTHS[month]} · climate normal</b><br>Mean ${tempC} °C · snowfall ${SNOW_CM[month]} cm/month<br>` +
+           `Heating need is highest when it is cold and snowy`;
+    setWind(3, 300);                                         // illustrative NW winter breeze for drift only
+  }
+  $("wx").innerHTML = text;
+  snow.emissionRate = $("t-snow").checked ? (LITE ? 1000 : 2500) * snowRate : 0;
+  snow.show = snow.emissionRate > 0;
+  const g = $("t-cover").checked && snowGround;
+  const f = $("t-focus").checked;                         // focus: mute the photo so the model layers stand out
+  baseImagery.brightness = g ? (f ? 1.02 : 1.3) : (f ? 0.72 : 1.0);
+  baseImagery.saturation = g ? (f ? 0.2 : 0.35) : (f ? 0.45 : 0.95);
+  baseImagery.contrast = g ? (f ? 0.8 : 0.85) : (f ? 0.95 : 1.05);
+  scene.fog.density = 0.0002 + 0.0006 * cover;
+  scene.skyAtmosphere.saturationShift = -0.5 * cover;
+  scene.skyAtmosphere.brightnessShift = -0.2 * cover;
+  setClouds(cover);
+  setSun();
+}
+function setWind(speed, fromDeg) {                           // ENU vector at the port, blowing TOWARD (from + 180)
+  const to = C.Math.toRadians(fromDeg + 180);
+  const enu = C.Transforms.eastNorthUpToFixedFrame(C.Cartesian3.fromDegrees(141.30, 43.17));
+  const local = new C.Cartesian3(Math.sin(to) * speed, Math.cos(to) * speed, 0);
+  wind = C.Matrix4.multiplyByPointAsVector(enu, local, new C.Cartesian3());
+}
+async function loadLive() {
+  const u = "https://api.open-meteo.com/v1/forecast?latitude=43.17&longitude=141.30&current=temperature_2m,snowfall,cloud_cover," +
+            "wind_speed_10m,wind_direction_10m,weather_code&wind_speed_unit=ms&timezone=Asia%2FTokyo";
+  try { live = (await (await fetch(u)).json()).current; } catch (e) { live = null; }
+  if (!live) { $("wx").innerHTML = "Live weather unavailable"; return; }
+  const h = +live.time.slice(11, 13); $("hour").value = Math.min(18, Math.max(6, h));
+  weather();
+}
+
+
+// ---------- selection: info card + pulsing ring on the ground ("tracker") ----------
+let selected = null;
+const KIND_LABEL = {public: "Public building", pool: "Pool", school: "School", hospital: "Hospital", hotel: "Hotel", onsen: "Bath (onsen)",
+  factory: "Factory", greenhouse: "Greenhouse", new_greenhouse: "New greenhouse", aquaculture: "Fish farm", snow: "Road heating"};
+const ring = overlay.entities.add({show: false, position: C.Cartesian3.fromDegrees(141.3, 43.17),
+  ellipse: {semiMajorAxis: new C.CallbackProperty(() => 22 + 16 * pulse(), false), semiMinorAxis: new C.CallbackProperty(() => 22 + 16 * pulse(), false),
+            heightReference: C.HeightReference.CLAMP_TO_GROUND, fill: true,
+            material: new C.ColorMaterialProperty(new C.CallbackProperty(() => C.Color.fromCssColorString("#ffd166").withAlpha(0.18 + 0.3 * (1 - pulse())), false))}});
+function spark(values) {
+  const max = Math.max(...values) || 1;
+  return `<div class="spark">${values.map((v, i) => `<div class="${i === month ? "on" : ""}" style="height:${Math.max(3, 100 * v / max)}%" title="${MONTHS[i]}: ${v.toLocaleString()} MWh"></div>`).join("")}</div>` +
+         `<div class="sl">${MONTHS.map(m => `<span>${m[0]}</span>`).join("")}</div>`;
+}
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+function cardHTML(sel) {
+  const {type, data: d} = sel;
+  if (type === "site") {
+    const served = d.dc !== null, col = COLOR[GROUP[d.kind] || "building"];
+    return `<div class="kick"><span class="dot" style="background:${col}"></span>${esc(KIND_LABEL[d.kind] || d.kind)}${d.assumed ? ' <span class="badge">assumed site</span>' : ""}</div>
+      <h3>${esc(d.name_en)}</h3>
+      <dl><dt>Heat demand</dt><dd>${d.annual.toLocaleString()} MWh / year</dd>
+          <dt>Connected</dt><dd>${served ? "Yes, to " + esc(DC_SHORT[d.dc] || d.dc) : "No, not in this plan"}</dd>
+          ${served ? `<dt>${MONTHS[month]}</dt><dd>${d.served[month].toLocaleString()} MWh delivered</dd>` : ""}</dl>
+      ${served ? "Heat delivered per month" + spark(d.served) : ""}
+      <div class="acts"><button id="card-zoom">Zoom to site</button><button class="sec" id="card-net">Whole network</button></div>`;
+  }
+  if (type === "pipe") {
+    return `<div class="kick">Pipe</div><h3>DN${d.dn} · ${d.km} km</h3>
+      <dl><dt>${MONTHS[month]}</dt><dd>${d.monthly[month].toLocaleString()} MWh carried</dd>
+          <dt>Year</dt><dd>${d.monthly.reduce((a, b) => a + b, 0).toLocaleString()} MWh</dd></dl>
+      Heat carried per month${spark(d.monthly)}
+      <div class="acts"><button id="card-zoom">Zoom to pipe</button><button class="sec" id="card-net">Whole network</button></div>`;
+  }
+  const op = d.status === "operating";
+  return `<div class="kick">Data center · ${op ? "operating" : "planned"}</div><h3>${esc(d.name_en)}</h3>
+    <dl><dt>Position</dt><dd style="font-weight:400">${esc(d.where)}</dd></dl>
+    <div class="acts"><button id="card-zoom">Zoom to</button><button class="sec" id="card-net">Whole network</button></div>`;
+}
+function select(sel, zoom = false) {
+  selected = sel;
+  $("card").classList.toggle("hidden", !sel);
+  ring.show = !!sel && sel.type !== "pipe";
+  document.querySelectorAll(".site").forEach(r => r.classList.toggle("on", !!sel && r.dataset.key === keyOf(sel)));
+  if (!sel) return;
+  ring.position = sel.pos;
+  $("card-body").innerHTML = cardHTML(sel);
+  $("card-zoom").onclick = () => zoomTo(sel);
+  $("card-net").onclick = () => goView("overview");
+  if (zoom) zoomTo(sel);
+}
+const keyOf = sel => sel.type === "dc" ? "dc:" + sel.data.key : sel.type === "site" ? sel.data.name_en : "";
+function zoomTo(sel) {
+  const range = sel.type === "pipe" ? Math.max(500, sel.data.km * 900) : 650;
+  viewer.camera.flyToBoundingSphere(new C.BoundingSphere(sel.pos, 0),
+    {offset: new C.HeadingPitchRange(viewer.camera.heading, C.Math.toRadians(-52), range), duration: 1.4});
+}
+$("card-x").onclick = () => select(null);
+// click on the map: pick our entities (labels, pins and pipes all map to the same info)
+const clicker = new C.ScreenSpaceEventHandler(scene.canvas);
+clicker.setInputAction(ev => {
+  const picks = scene.drillPick(ev.position, 5);
+  for (const pk of picks) { const info = pk.id && INFO.get(pk.id.id); if (info) { select(info); return; } }
+  select(null);
+}, C.ScreenSpaceEventType.LEFT_CLICK);
+clicker.setInputAction(ev => {
+  const pk = scene.pick(ev.endPosition);
+  scene.canvas.style.cursor = pk && pk.id && INFO.has(pk.id.id) ? "pointer" : "";
+}, C.ScreenSpaceEventType.MOUSE_MOVE);
+
+// sites tracker list in the panel: data centers, then connected sites by heat delivered this month
+function renderSites() {
+  const plan = DATA.plans[planKey];
+  const served = plan.sites.filter(s => s.dc !== null).sort((a, b) => b.served[month] - a.served[month]);
+  const max = Math.max(1, ...served.map(s => s.served[month]));
+  const rows = DATA.dcs.map(d => `<div class="site" data-key="dc:${d.key}"><span class="dot" style="background:${d.status === "operating" ? "#ff6a2b" : "#b07a62"}"></span>
+      <span class="nm">${esc(DC_SHORT[d.key] || d.name_en)} data center${d.status === "operating" ? "" : " (planned)"}</span><span class="v"></span></div>`)
+    .concat(served.map(s => `<div class="site" data-key="${esc(s.name_en)}"><span class="dot" style="background:${COLOR[GROUP[s.kind] || "building"]}"></span>
+      <span class="nm" title="${esc(s.name_en)}">${esc(s.name_en.replace(/ \(.*\)$/, ""))}</span><span class="v">${s.served[month].toLocaleString()}</span>
+      <span class="bar"><i style="width:${100 * s.served[month] / max}%"></i></span></div>`));
+  $("sites").innerHTML = rows.join("") + `<div style="color:#6f7a91;font-size:11px;padding:4px 6px">MWh delivered in ${MONTHS[month]}. Click to fly there.</div>`;
+  for (const r of $("sites").querySelectorAll(".site")) r.onclick = () => {
+    const k = r.dataset.key;
+    if (k.startsWith("dc:")) { const d = DATA.dcs.find(x => "dc:" + x.key === k); select({type: "dc", data: d, pos: C.Cartesian3.fromDegrees(d.lon, d.lat, 5)}, true); }
+    else { const s = plan.sites.find(x => x.name_en === k); select({type: "site", data: s, pos: C.Cartesian3.fromDegrees(s.lon, s.lat, 5)}, true); }
+  };
+  if (selected) document.querySelectorAll(".site").forEach(r => r.classList.toggle("on", r.dataset.key === keyOf(selected)));
+}
+
+// ---------- on-screen camera controls (Google Maps style) ----------
+function lookTarget() {                                   // point on the ground at the centre of the screen
+  const c = new C.Cartesian2(scene.canvas.clientWidth / 2, scene.canvas.clientHeight / 2);
+  return globe.pick(viewer.camera.getPickRay(c), scene) || viewer.camera.pickEllipsoid(c);
+}
+function orbit({dHeading = 0, heading = null, pitch = null, rangeK = 1, duration = 0.6}) {
+  const target = lookTarget();
+  if (!target) return;
+  const cam = viewer.camera, range = C.Math.clamp(C.Cartesian3.distance(cam.positionWC, target) * rangeK, 120, 80000);
+  const h = heading !== null ? heading : cam.heading + dHeading;
+  const pt = pitch !== null ? pitch : Math.min(cam.pitch, C.Math.toRadians(-8));
+  cam.flyToBoundingSphere(new C.BoundingSphere(target, 0), {offset: new C.HeadingPitchRange(h, pt, range), duration});
+}
+$("c-in").onclick = () => orbit({rangeK: 0.55});
+$("c-out").onclick = () => orbit({rangeK: 1.8});
+$("c-rotl").onclick = () => orbit({dHeading: C.Math.toRadians(45)});
+$("c-rotr").onclick = () => orbit({dHeading: C.Math.toRadians(-45)});
+$("c-north").onclick = () => orbit({heading: 0});
+$("c-tilt").onclick = () => orbit({pitch: C.Math.toRadians(viewer.camera.pitch < C.Math.toRadians(-80) ? -58 : -89.5), duration: 0.8});
+$("c-home").onclick = () => goView("overview");
+$("c-full").onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+scene.postRender.addEventListener(() => {                 // compass needle + tilt button label follow the camera
+  $("needle").style.transform = `rotate(${-C.Math.toDegrees(viewer.camera.heading)}deg)`;
+  $("needle").style.transformOrigin = "12px 12px";
+  const two = viewer.camera.pitch < C.Math.toRadians(-80);
+  if ($("c-tilt").textContent !== (two ? "3D" : "2D")) $("c-tilt").textContent = two ? "3D" : "2D";
+});
+// keyboard: arrows pan-rotate, +/- zoom, n = north
+addEventListener("keydown", e => {
+  if (e.target.closest("input, select, textarea")) return;
+  const k = {"+": () => orbit({rangeK: 0.6}), "=": () => orbit({rangeK: 0.6}), "-": () => orbit({rangeK: 1.6}),
+             "ArrowLeft": () => orbit({dHeading: C.Math.toRadians(20), duration: 0.3}), "ArrowRight": () => orbit({dHeading: C.Math.toRadians(-20), duration: 0.3}),
+             "n": () => orbit({heading: 0}), "Escape": () => select(null)}[e.key];
+  if (k) { k(); e.preventDefault(); }
+});
+
+// lite mode toggle: needs a reload (anti-aliasing is fixed when the viewer starts)
+$("t-lite").checked = LITE;
+$("t-lite").onchange = e => { const u = new URL(location.href); e.target.checked ? u.searchParams.set("lite", "1") : u.searchParams.delete("lite"); location.href = u; };
+
+// ---------- panel ----------
+function render() {
+  const plan = DATA.plans[planKey];
+  $("k-sites").textContent = plan.kpi.sites; $("k-km").textContent = plan.kpi.km; $("k-net").textContent = plan.kpi.expected_net_m;
+  $("m-name").textContent = MONTHS[month]; $("m-val").textContent = plan.delivered_month[month].toLocaleString();
+  const max = Math.max(...plan.delivered_month);
+  $("bars").innerHTML = plan.delivered_month.map((v, i) =>
+    `<div class="${i === month ? "on" : ""}" data-i="${i}" style="height:${Math.max(3, 100 * v / max)}%" title="${v} MWh"></div>`).join("");
+  weather();
+  renderSites();
+  if (selected) select(selected);
+}
+$("mlabels").innerHTML = MONTHS.map(m => `<span>${m[0]}</span>`).join("");
+$("bars").onclick = e => { if (e.target.dataset.i) { month = +e.target.dataset.i; if (wxMode === "live") setMode("normal"); render(); } };
+$("plan").innerHTML = Object.entries(DATA.plans).map(([k, p]) => `<option value="${k}" ${k === planKey ? "selected" : ""}>${p.label}</option>`).join("");
+$("plan").onchange = () => { planKey = $("plan").value; drawPlan(); render(); };
+document.querySelectorAll("[data-view]").forEach(b => b.onclick = () => goView(b.dataset.view));
+$("t-focus").onchange = weather;
+$("play").onclick = () => { playing = !playing; $("play").textContent = playing ? "❚❚" : "▶"; if (playing) setMode("normal"); };
+setInterval(() => { if (playing) { month = (month + 1) % 12; render(); } }, 2500);
+function setMode(m) { wxMode = m; $("w-normal").classList.toggle("on", m === "normal"); $("w-live").classList.toggle("on", m === "live");
+  if (m === "live") { playing = false; $("play").textContent = "▶"; loadLive(); } else weather(); }
+$("w-normal").onclick = () => setMode("normal");
+$("w-live").onclick = () => setMode("live");
+$("hour").oninput = setSun;
+for (const id of ["t-snow", "t-cover", "t-cloud"]) $(id).onchange = weather;
+$("t-shadow").checked = !LITE;
+$("t-shadow").onchange = e => { viewer.shadows = e.target.checked; };
+$("t-bld").onchange = e => { buildings.show = e.target.checked; };
+$("t-cand").onchange = e => { for (const s of candEnts) s.show = e.target.checked; };
+if (q.has("hour")) $("hour").value = q.get("hour");
+if (q.get("fx") === "0") for (const id of ["t-snow", "t-cloud"]) $(id).checked = false;   // test switch
+if (LITE) $("t-cloud").checked = false;                  // clouds are the costliest effect
+
+if (!q.has("cam")) goView(q.get("view") || "overview", false);
+drawPlan();
+render();
+if (q.get("wx") === "live") setMode("live");
+const readyPoll = setInterval(() => { if (!buildings.ready) return; clearInterval(readyPoll);
+  $("status").textContent = `${BLD.b.length.toLocaleString()} buildings loaded`;
+  setTimeout(() => $("status").style.display = "none", 2500); window.__ready = true; }, 500);
+</script>
+</body>
+</html>

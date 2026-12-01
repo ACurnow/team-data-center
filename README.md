@@ -463,6 +463,12 @@ downloads map data reads it.
 - `uv run python scripts/export_plan_graph.py` turns a plan from `scripts/export_heat_network_v2.py` into a graph of junctions, pipes, data centers and heat users, and answers three questions: the route from a data center to each user, the users that lose their supply when one pipe is out, and the pipes most users share. It writes four tables and a Cypher script to `out/plan_graph/`. This runs with NetworkX; nothing else is needed.
 - Loading the same graph into a graph database is an optional add-on ([docs/optional-addons.md](docs/optional-addons.md)). The app and every other script run without it.
 
+**The 3D map (draft)**
+- `uv run python scripts/export_map.py` draws the plans from `scripts/export_heat_network_v2.py` on a 3D map of the port area: pipes with each month's flow, the connected sites and the data centers, on GSI aerial photos, terrain (5 m / 10 m DEM) and about 14,000 GSI buildings near the network. It writes one page, `out/map/index.html`, built with CesiumJS. It uses no Google services and no Cesium ion.
+- Open it through a local web server, since the map's workers do not start from a file: `uv run python -m http.server -d out/map 8000`, then http://localhost:8000/.
+- The page has the plan switch, the month bars, a list of the connected sites (click one to fly there and see its monthly heat), map buttons (zoom, rotate, north, 2D/3D, back to the whole network) and weather: the sun for the month and hour with shadows, snow and clouds from the JMA normals, or the current weather from Open-Meteo (optional button). A Lite mode switch helps on older laptops.
+- Building heights are not in GSI's data and are estimated from the building class; ground snow and clouds are visual effects. Sources: [docs/data-sources.md](docs/data-sources.md#3d-map).
+
 **Redrawing the animations**
 1. Base map and theme-1 plans: `uv run python scripts/export_heat_story.py` and `uv run python scripts/export_heat_network_v2.py`
 2. Theme 1: `uv run python scripts/render_readme_animation.py --plan current`
@@ -479,9 +485,10 @@ src/dcopt/heat      theme 1: model v1 (v1.py), v2 (network.py), proposals (propo
 src/dcopt/grid      theme 2: networks (cases.py), the lifted model the relaxations and the AC problem share (lifted.py), relaxations (relax.py), AC points (ac.py), brackets (hosting.py)
 src/dcopt/siting    theme 3: candidate sites (candidates.py), heat value (heat_value.py), grid distances (gridmap.py), location model (model.py)
 src/dcopt/matching  theme 4: area records (records.py), counting (score.py), replay of the records (system.py), cheapest portfolio (portfolio.py)
-src/dcopt/common    shared code: road network (geo.py), styles (style.py), data register and checksums (provenance.py), LLM client (llm.py), published input ranges (evidence.py), worker processes (workers.py)
+src/dcopt/common    shared code: road network (geo.py), styles (style.py), data register and checksums (provenance.py), LLM client (llm.py), published input ranges (evidence.py), worker processes (workers.py), vector-tile reader (mvt.py)
 app/                Streamlit app
 web/heat_story/     animated map page
+web/map/            3D map page (CesiumJS template filled by scripts/export_map.py)
 scripts/            data download, exports, figures
 experiments/        reproducible experiments (outputs go to results/, not committed)
 docs/               formulations, data sources, figures
