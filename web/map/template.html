@@ -9,7 +9,7 @@
 <style>
   html, body, #view { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #0b1020;
                       font-family: system-ui, "Noto Sans JP", sans-serif; }
-  .panel { position: absolute; top: 12px; left: 12px; width: 330px; max-height: calc(100% - 24px); overflow: auto; z-index: 5;
+  .panel { position: absolute; top: 12px; left: 12px; width: 362px; max-height: calc(100% - 24px); overflow: auto; z-index: 5; box-sizing: border-box;
            background: rgba(11,16,32,.88); color: #e8ecf4; border-radius: 10px; padding: 14px 16px; font-size: 13px;
            box-shadow: 0 4px 20px rgba(0,0,0,.4); }
   .panel, .sites { scrollbar-color: #2c3650 transparent; scrollbar-width: thin; }
@@ -38,6 +38,7 @@
   .legend div { display: flex; align-items: center; gap: 6px; margin: 2px 0; color: #aab3c5; font-size: 12px; }
   .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; flex: none; }
   .note { color: #6f7a91; font-size: 11px; margin-top: 10px; line-height: 1.4; }
+  details.credits > summary { margin-top: 6px; font-size: 11px; }
   #status { position: absolute; bottom: 34px; left: 50%; transform: translateX(-50%); z-index: 5; background: rgba(11,16,32,.85);
             color: #e8ecf4; padding: 6px 12px; border-radius: 8px; font-size: 12px; }
   .cesium-viewer-bottom { opacity: .7; }
@@ -139,9 +140,11 @@
     <div><span style="width:18px;height:4px;background:#ffc46b;display:inline-block"></span>Pipe: width = size, glow = month's flow</div>
   </div>
   </details>
-  <div class="note">All numbers are model estimates from public data and stated assumptions; several sites and data-center
-    positions are assumptions or placeholders (click a marker). Climate normals: JMA 1991–2020, Sapporo. Live weather:
-    Open-Meteo. Ground snow and clouds are visual effects, not measurements.<br>
+  <div class="note">All numbers are model estimates from public data and stated assumptions; some sites and data-center
+    positions are assumptions or placeholders (click a marker). Map data: © OpenStreetMap contributors, 出典：国土地理院.</div>
+  <details class="credits"><summary>Sources and credits</summary>
+  <div class="note" style="margin-top:2px">Climate normals: JMA 1991–2020, Sapporo. Live weather: Open-Meteo. Ground snow and
+    clouds are visual effects, not measurements.<br>
     Pipe routes, roads and most sites: © <a href="https://www.openstreetmap.org/copyright" target="_blank" style="color:#aab3c5">OpenStreetMap contributors</a> (ODbL).<br>
     Aerial photo, terrain (5 m / 10 m DEM) and building outlines: 出典：国土地理院ウェブサイト (GSI). Processed by Team
     Data Center: building heights estimated from the GSI building class, ground heights sampled from the DEM.<br>
@@ -150,6 +153,7 @@
     from site https://lpdaac.usgs.gov/data_access maintained by the NASA Land Processes Distributed Active Archive Center
     (LP DAAC), USGS/Earth Resources Observation and Science (EROS) Center, Sioux Falls, South Dakota, (Year). Source of
     image data product.</div>
+  </details>
 </div>
 <div class="card hidden" id="card"><button class="x" id="card-x" title="Close">×</button><div id="card-body"></div></div>
 <div class="ctl">
