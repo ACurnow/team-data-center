@@ -170,33 +170,43 @@ flowchart LR
   n73["scripts/export_siting.py"]
   n74["app/pages/6_Siting.py"]
   n75{"tests/test_siting.py"}
-  n76[("Hokkaido area supply and demand records, 30-minute values (from April 2024)")]
-  n77(["HEPCO-NW-site-terms"])
-  n78>"www.hepco.co.jp/network/con_service/public_do…"]
-  n79>"www.hepco.co.jp/network/using/legal.html"]
-  n81["src/dcopt/matching/records.py"]
-  n82["src/dcopt/matching/score.py"]
-  n83["src/dcopt/matching/system.py"]
-  n84["src/dcopt/matching/portfolio.py"]
-  n85["app/pages/7_Matching.py"]
-  n86["scripts/export_matching.py"]
-  n87["scripts/render_matching_figure.py"]
-  n88{"tests/test_matching.py"}
-  n89{"tests/test_matching_app.py"}
-  n90[("Siting study: candidate sites, the heat value of each and its distance to the grid")]
-  n91(["MIT + ODbL-1.0"])
-  n93["src/dcopt/siting/candidates.py"]
-  n94["src/dcopt/siting/heat_value.py"]
-  n95["src/dcopt/siting/model.py"]
-  n96{"tests/test_siting_app.py"}
-  n97[("Generated results: experiment outputs, proposal exports and map exports")]
-  n98(["MIT + ODbL-1.0 where maps are drawn"])
-  n101["scripts/export_proposals.py"]
-  n102["scripts/export_heat_story.py"]
-  n103["app/pages/3_Warm_Ishikari_Proposals.py"]
-  n104{"tests/test_proposal.py"}
-  n105{"tests/test_properties.py"}
-  n106{"tests/test_bruteforce.py"}
+  n76[("GSI building outlines around Ishikari Bay New Port, with ground heights (for the 3D map)")]
+  n77(["PDL-1.0"])
+  n78>"www.gsi.go.jp/kikakuchousei/kikakuchousei4018…"]
+  n79>"github.com/gsi-cyberjapan/optimal_bvmap"]
+  n80>"maps.gsi.go.jp/development/ichiran.html"]
+  n81>"docs/data-sources.md#3d-map"]
+  n83["scripts/export_map.py"]
+  n84["src/dcopt/common/mvt.py"]
+  n85["web/map/template.html"]
+  n86{"tests/test_map_export.py"}
+  n87[("Hokkaido area supply and demand records, 30-minute values (from April 2024)")]
+  n88(["HEPCO-NW-site-terms"])
+  n89>"www.hepco.co.jp/network/con_service/public_do…"]
+  n90>"www.hepco.co.jp/network/using/legal.html"]
+  n92["src/dcopt/matching/records.py"]
+  n93["src/dcopt/matching/score.py"]
+  n94["src/dcopt/matching/system.py"]
+  n95["src/dcopt/matching/portfolio.py"]
+  n96["app/pages/7_Matching.py"]
+  n97["scripts/export_matching.py"]
+  n98["scripts/render_matching_figure.py"]
+  n99{"tests/test_matching.py"}
+  n100{"tests/test_matching_app.py"}
+  n101[("Siting study: candidate sites, the heat value of each and its distance to the grid")]
+  n102(["MIT + ODbL-1.0"])
+  n104["src/dcopt/siting/candidates.py"]
+  n105["src/dcopt/siting/heat_value.py"]
+  n106["src/dcopt/siting/model.py"]
+  n107{"tests/test_siting_app.py"}
+  n108[("Generated results: experiment outputs, proposal exports and map exports")]
+  n109(["MIT + ODbL-1.0 where maps are drawn"])
+  n112["scripts/export_proposals.py"]
+  n113["scripts/export_heat_story.py"]
+  n114["app/pages/3_Warm_Ishikari_Proposals.py"]
+  n115{"tests/test_proposal.py"}
+  n116{"tests/test_properties.py"}
+  n117{"tests/test_bruteforce.py"}
   n0 -->|under| n1
   n2 -->|feeds| n0
   n0 -->|used_by| n4
@@ -286,33 +296,43 @@ flowchart LR
   n76 -->|under| n77
   n78 -->|feeds| n76
   n79 -->|feeds| n76
-  n81 -->|makes| n76
-  n76 -->|used_by| n82
+  n80 -->|feeds| n76
+  n81 -->|feeds| n76
+  n83 -->|makes| n76
+  n84 -->|makes| n76
   n76 -->|used_by| n83
-  n76 -->|used_by| n84
   n76 -->|used_by| n85
-  n76 -->|used_by| n86
-  n76 -->|used_by| n87
-  n88 -->|checks| n76
-  n89 -->|checks| n76
-  n90 -->|under| n91
-  n73 -->|makes| n90
-  n93 -->|makes| n90
-  n94 -->|makes| n90
-  n95 -->|makes| n90
-  n90 -->|used_by| n74
-  n90 -->|used_by| n64
-  n75 -->|checks| n90
-  n96 -->|checks| n90
-  n97 -->|under| n98
-  n19 -->|makes| n97
-  n101 -->|makes| n97
-  n102 -->|makes| n97
-  n97 -->|used_by| n103
-  n97 -->|used_by| n64
-  n104 -->|checks| n97
-  n105 -->|checks| n97
-  n106 -->|checks| n97
+  n86 -->|checks| n76
+  n87 -->|under| n88
+  n89 -->|feeds| n87
+  n90 -->|feeds| n87
+  n92 -->|makes| n87
+  n87 -->|used_by| n93
+  n87 -->|used_by| n94
+  n87 -->|used_by| n95
+  n87 -->|used_by| n96
+  n87 -->|used_by| n97
+  n87 -->|used_by| n98
+  n99 -->|checks| n87
+  n100 -->|checks| n87
+  n101 -->|under| n102
+  n73 -->|makes| n101
+  n104 -->|makes| n101
+  n105 -->|makes| n101
+  n106 -->|makes| n101
+  n101 -->|used_by| n74
+  n101 -->|used_by| n64
+  n75 -->|checks| n101
+  n107 -->|checks| n101
+  n108 -->|under| n109
+  n19 -->|makes| n108
+  n112 -->|makes| n108
+  n113 -->|makes| n108
+  n108 -->|used_by| n114
+  n108 -->|used_by| n64
+  n115 -->|checks| n108
+  n116 -->|checks| n108
+  n117 -->|checks| n108
 ```
 <!-- lineage:end -->
 

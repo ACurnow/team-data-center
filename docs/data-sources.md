@@ -132,6 +132,20 @@ Checked on 2026-12-01. The hours each kind of user heats in, and the output road
 | Greenhouse heating hours | heated only in the 14 night hours from 17:00 to 07:00 (the daily heating degree-hours of the paper's cost estimate) | 大山克己・古在豊樹 (2008), 園芸用施設の暖房費およびCO2排出量削減〔2〕, 農業および園芸 83(12): https://opac.ll.chiba-u.jp/da/curator/106719/kozai-2008-7.pdf |
 | Greenhouse heating set-point in a Hokkaido study | 13 °C (the model's monthly demand counts degree-days below 15 °C) | 北海道立総合研究機構 北方建築総合研究所 (2017), 北海道における農業用温室を対象とした施設内環境解析及び構造形式に関する研究, 調査研究報告 No.376: https://www.hro.or.jp/upload/22993/376.pdf |
 
+## 3D map
+
+The 3D map (`scripts/export_map.py`, page template `web/map/template.html`) draws the model v2 plans on these layers. Imagery, terrain and the live weather are fetched by the visitor's browser; the building outlines are downloaded once by the script.
+
+| Item | Source |
+|---|---|
+| Aerial photos | GSI seamless aerial photo tiles (シームレス空中写真): https://maps.gsi.go.jp/development/ichiran.html , credit 国土地理院 |
+| Terrain | GSI elevation tiles: 5 m laser DEM (`dem5a_png`, zoom 15) where it exists, else the 10 m DEM (`dem_png`): https://maps.gsi.go.jp/development/demtile.html |
+| Building outlines | GSI optimised vector tiles, layer BldA, zoom 16 (trial service): https://github.com/gsi-cyberjapan/optimal_bvmap ; kept in `data/cache/ishikari/gsi_buildings.json` |
+| Building heights | **assumption**: GSI gives only a building class, so heights are estimated per class: ordinary 7 m, solid 13 m, high-rise 36 m, roofed without walls 4 m (ordinary) or 6 m (solid) |
+| Monthly temperature and snowfall in the weather effects | the JMA normals in the Climate section; ground snow and clouds are visual effects, not measurements |
+| Live weather (optional button) | Open-Meteo forecast API, current conditions at 43.17 N, 141.30 E: https://open-meteo.com/en/docs (free for non-commercial use) |
+| GSI terms | 国土地理院コンテンツ利用規約 (PDL 1.0): credit the source, and say what was processed (here: building heights estimated, DEM sampled for ground heights): https://www.gsi.go.jp/kikakuchousei/kikakuchousei40182.html |
+
 ## Precedents
 
 | Case | Source |
