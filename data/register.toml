@@ -168,6 +168,23 @@ checks = ["tests/test_siting.py"]
 refresh = "Delete the file and run again before a run whose results are published, and record the date."
 
 [[dataset]]
+id = "gsi-buildings-ishikari"
+title = "GSI building outlines around Ishikari Bay New Port, with ground heights (for the 3D map)"
+storage = "local"
+paths = ["data/cache/ishikari/gsi_buildings.json"]
+terms = "PDL-1.0"
+licence = "公共データ利用規約（第1.0版）(PDL 1.0), as applied by the GSI content terms (国土地理院コンテンツ利用規約): free use with a source credit, plus a note that the data was processed. Never committed; the 3D map credits GSI and says what was processed."
+attribution = "出典：国土地理院ウェブサイト（最適化ベクトルタイル、標高タイル、シームレス空中写真）。建物の高さは推定して追加 / Source: GSI website (vector tiles, elevation tiles, aerial photos); building heights estimated and added by Team Data Center"
+sources = ["https://www.gsi.go.jp/kikakuchousei/kikakuchousei40182.html", "https://github.com/gsi-cyberjapan/optimal_bvmap",
+           "https://maps.gsi.go.jp/development/ichiran.html", "docs/data-sources.md#3d-map"]
+made_by = "uv run python scripts/export_map.py"
+code = ["scripts/export_map.py", "src/dcopt/common/mvt.py"]
+processing = "Building polygons (layer BldA, zoom 16) of GSI's optimised vector tiles (a trial service) inside the port area's bounding box, outer rings only, with their building class (vt_code). The ground height at each outline's centre comes from GSI's 5 m laser DEM tile, or the 10 m DEM where there is none. GSI publishes no building heights: the page estimates them from the class (ordinary 7 m, solid 13 m, high-rise 36 m, roofed without walls 4-6 m). The page keeps only buildings within 800 m of the network."
+used_by = ["scripts/export_map.py", "web/map/template.html"]
+checks = ["tests/test_map_export.py"]
+refresh = "Run with --refresh before a map is shown outside the team, and record the date (it is saved in the file as `downloaded`)."
+
+[[dataset]]
 id = "hepco-area-records"
 title = "Hokkaido area supply and demand records, 30-minute values (from April 2024)"
 storage = "local"
