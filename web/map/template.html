@@ -138,11 +138,18 @@
     <div><span class="dot" style="background:#3987e5"></span>Snow melting</div>
     <div><span style="width:18px;height:4px;background:#ffc46b;display:inline-block"></span>Pipe: width = size, glow = month's flow</div>
   </div>
+  </details>
   <div class="note">All numbers are model estimates from public data and stated assumptions; several sites and data-center
     positions are assumptions or placeholders (click a marker). Climate normals: JMA 1991–2020, Sapporo. Live weather:
-    Open-Meteo. Ground snow and clouds are visual effects, not measurements. Aerial photo, terrain (5 m / 10 m DEM) and
-    building outlines: 出典：国土地理院ウェブサイト (GSI). Processed by Team Data Center: building heights estimated
-    from the GSI building class, ground heights sampled from the DEM.</div>
+    Open-Meteo. Ground snow and clouds are visual effects, not measurements.<br>
+    Pipe routes, roads and most sites: © <a href="https://www.openstreetmap.org/copyright" target="_blank" style="color:#aab3c5">OpenStreetMap contributors</a> (ODbL).<br>
+    Aerial photo, terrain (5 m / 10 m DEM) and building outlines: 出典：国土地理院ウェブサイト (GSI). Processed by Team
+    Data Center: building heights estimated from the GSI building class, ground heights sampled from the DEM.<br>
+    Zoomed out, the photo layer uses GSI's satellite mosaics. Zoom 9–13: データソース：Landsat8画像（GSI,TSIC,GEO Grid/AIST）,
+    Landsat8画像（courtesy of the U.S. Geological Survey）, 海底地形（GEBCO）. Zoom 2–8: Images on 世界衛星モザイク画像 obtained
+    from site https://lpdaac.usgs.gov/data_access maintained by the NASA Land Processes Distributed Active Archive Center
+    (LP DAAC), USGS/Earth Resources Observation and Science (EROS) Center, Sioux Falls, South Dakota, (Year). Source of
+    image data product.</div>
 </div>
 <div class="card hidden" id="card"><button class="x" id="card-x" title="Close">×</button><div id="card-body"></div></div>
 <div class="ctl">
@@ -187,7 +194,10 @@ if (location.protocol === "file:") {
 }
 C.Ion.defaultAccessToken = "";
 const GSI = "https://cyberjapandata.gsi.go.jp/xyz/";
-const gsiCredit = new C.Credit('<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank">国土地理院</a>');
+const gsiCredit = new C.Credit('<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank">出典：国土地理院</a>', true);
+const osmCredit = new C.Credit('© <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap contributors</a>', true);
+const satCredit = new C.Credit("Zoom 9–13: Landsat8画像（GSI,TSIC,GEO Grid/AIST）, Landsat8画像（courtesy of the U.S. Geological Survey）, 海底地形（GEBCO）. " +
+  "Zoom 2–8: 世界衛星モザイク画像, NASA LP DAAC, USGS/EROS Center", false);
 
 // Terrain: GSI DEM PNG tiles (height = (R*65536 + G*256 + B) * 0.01 m), 5 m laser DEM at z15 where available.
 // Decode GSI's 8-bit RGB PNGs ourselves instead of reading them back from a canvas: canvas reads can be altered
@@ -287,6 +297,9 @@ viewer.shadowMap.size = LITE ? 1024 : 2048;
 viewer.shadowMap.maximumDistance = 6000;
 viewer.clock.shouldAnimate = true;
 const baseImagery = viewer.imageryLayers.get(0);
+viewer.creditDisplay.addStaticCredit(osmCredit);            // pipes and sites come from OSM data
+viewer.creditDisplay.addStaticCredit(satCredit);            // low-zoom photo tiles are GSI's satellite mosaics
+scene.screenSpaceCameraController.maximumZoomDistance = 60000;   // stay over Ishikari, not the whole globe
 if (LITE) { viewer.resolutionScale = 0.8; globe.maximumScreenSpaceError = 2.5; }
 viewer.cesiumWidget.screenSpaceEventHandler.removeInputAction(C.ScreenSpaceEventType.LEFT_DOUBLE_CLICK);  // no entity tracking
 
@@ -387,10 +400,12 @@ async function lift(path) {
   return groundCache.get(key);
 }
 
+let drawSeq = 0;
 async function drawPlan() {
-  const plan = DATA.plans[planKey];
+  const seq = ++drawSeq, plan = DATA.plans[planKey];
   const peak = Math.max(...plan.pipes.flatMap(p => p.monthly)) || 1;
   const lifted = await Promise.all(plan.pipes.map(p => lift(p.path)));
+  if (seq !== drawSeq) return;                              // a newer plan switch started while terrain was sampled
   for (const e of planEnts) { overlay.entities.remove(e); INFO.delete(e.id); }
   planEnts = []; candEnts = [];
   for (const k of [...siteEntity.keys()]) if (!k.startsWith("dc:")) siteEntity.delete(k);
@@ -444,7 +459,7 @@ async function drawPlan() {
   if (selected && selected.type === "site") {               // keep the card on the same site after a plan switch
     const s = plan.sites.find(x => x.name_en === selected.data.name_en);
     if (s) select({type: "site", data: s, pos: selected.pos}); else select(null);
-  }
+  } else if (selected && selected.type === "pipe") select(null);   // pipes differ between plans
 }
 
 // ---------- weather ----------
@@ -476,7 +491,8 @@ const snow = scene.primitives.add(new C.ParticleSystem({
     const d = C.Cartesian3.distance(viewer.camera.positionWC, p.position);
     p.endColor.alpha = d > SNOW_R ? 0 : Math.min(1, 1.1 - d / SNOW_R);
   }}));
-scene.preUpdate.addEventListener(() => { snow.modelMatrix = C.Matrix4.fromTranslation(viewer.camera.positionWC, snow.modelMatrix); });
+// a new matrix each frame: writing into snow.modelMatrix in place makes the setter see no change, so snow stayed behind
+scene.preUpdate.addEventListener(() => { snow.modelMatrix = C.Matrix4.fromTranslation(viewer.camera.positionWC, new C.Matrix4()); });
 
 const clouds = scene.primitives.add(new C.CloudCollection({noiseDetail: 16.0}));
 function setClouds(cover) {          // cover 0..1

@@ -43,7 +43,14 @@ Z = 16                                                       # deepest zoom of G
 UA = {"User-Agent": "team-data-center (https://github.com/ggnsjp/team-data-center)"}
 
 
+class DownloadError(RuntimeError):
+    """A tile could not be fetched after retries (not the same as a 404, which means GSI has no tile there)."""
+
+
 def get(url: str) -> bytes | None:
+    """The tile's bytes, or None when GSI has no tile there (404). Raises DownloadError after three failed tries,
+    so a broken download is never saved as a finished cache."""
+    last: Exception | None = None
     for attempt in range(3):
         try:
             r = requests.get(url, headers=UA, timeout=30)
@@ -51,9 +58,10 @@ def get(url: str) -> bytes | None:
                 return None
             r.raise_for_status()
             return r.content
-        except requests.RequestException:
+        except requests.RequestException as e:
+            last = e
             time.sleep(1 + attempt)
-    return None
+    raise DownloadError(f"{url}: {last}")
 
 
 class Dem:
@@ -132,11 +140,18 @@ def near_network(plans: dict, rows: list[list], radius_m: float) -> list[list]:
     return [r for r in rows if near(r[2], r[3])]
 
 
+def script_safe(json_text: str) -> str:
+    """JSON text that can sit inside <script>: every "<" becomes \\u003c, so a name containing </script> or <!--
+    cannot close the tag or inject markup. In JSON "<" only occurs inside strings, where the escape means the same."""
+    return json_text.replace("<", "\\u003c")
+
+
 def build_page(plans_text: str, buildings: dict, template: str) -> str:
     for marker in ("__PLANS__", "__BLD__"):
         if template.count(marker) != 1:
             raise ValueError(f"template must contain {marker} exactly once")
-    return template.replace("__PLANS__", plans_text).replace("__BLD__", json.dumps(buildings, separators=(",", ":")))
+    bld = script_safe(json.dumps(buildings, separators=(",", ":")))
+    return template.replace("__PLANS__", script_safe(plans_text)).replace("__BLD__", bld)
 
 
 def main() -> None:
@@ -150,7 +165,13 @@ def main() -> None:
     if args.refresh or not CACHE.exists():
         print("downloading GSI buildings and ground heights ...", file=sys.stderr)
         CACHE.parent.mkdir(parents=True, exist_ok=True)
-        CACHE.write_text(json.dumps(download_buildings(), separators=(",", ":")), encoding="utf-8")
+        try:
+            data = download_buildings()
+        except DownloadError as e:
+            sys.exit(f"download failed, nothing cached (run again later): {e}")
+        tmp = CACHE.with_suffix(".tmp")
+        tmp.write_text(json.dumps(data, separators=(",", ":")), encoding="utf-8")
+        tmp.replace(CACHE)                                   # only a complete download becomes the cache
     cached = json.loads(CACHE.read_text(encoding="utf-8"))
     rows = near_network(json.loads(plans_text), cached["b"], args.radius)
     page = build_page(plans_text, {"bbox": cached["bbox"], "radius_m": args.radius, "b": rows},

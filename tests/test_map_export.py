@@ -118,3 +118,31 @@ def test_page_inlines_plans_and_buildings_and_uses_no_google_or_ion():
         assert host not in template
     with pytest.raises(ValueError):
         export_map.build_page("{}", {}, "no markers here")
+
+
+def test_names_cannot_close_the_script_tag():
+    plans = json.dumps({"name": "evil</script><img src=x onerror=alert(1)><!--"}, ensure_ascii=False)
+    page = export_map.build_page(plans, {"b": [], "note": "</SCRIPT>"}, "<script>const D = __PLANS__; const B = __BLD__;</script>")
+    body = page[len("<script>"):-len("</script>")]
+    assert "<" not in body                                   # nothing inside the script can start a tag
+    data = json.loads(body[len("const D = "):body.index("; const B")])
+    assert data["name"] == "evil</script><img src=x onerror=alert(1)><!--"   # same value after the browser reads it
+
+
+def test_a_failed_download_raises_instead_of_looking_like_a_missing_tile(monkeypatch):
+    import requests
+
+    class Resp:
+        def __init__(self, code):
+            self.status_code, self.content = code, b"x"
+
+        def raise_for_status(self):
+            if self.status_code >= 400:
+                raise requests.HTTPError(str(self.status_code))
+
+    monkeypatch.setattr(export_map.time, "sleep", lambda s: None)
+    monkeypatch.setattr(export_map.requests, "get", lambda *a, **k: Resp(404))
+    assert export_map.get("https://example/tile") is None    # GSI has no tile there
+    monkeypatch.setattr(export_map.requests, "get", lambda *a, **k: Resp(503))
+    with pytest.raises(export_map.DownloadError):
+        export_map.get("https://example/tile")
