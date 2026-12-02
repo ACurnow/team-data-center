@@ -127,6 +127,8 @@
   <div class="seg"><button data-view="overview" class="on">Overview</button><button data-view="topdown">Top-down</button><button data-view="port">Data centers</button></div>
   <label><input type="checkbox" id="t-focus" checked> Focus: mute the map behind the network</label>
   <label><input type="checkbox" id="t-lite"> Lite mode: faster on older laptops (reloads)</label>
+  <div class="note" style="margin-top:6px">Double-click to zoom in. Double-click, hold and drag up or down to zoom in or out.
+    Drag to move, right-drag or Ctrl+drag to tilt and turn.</div>
   </details>
 
   <details><summary>Layers and legend</summary>
@@ -697,6 +699,58 @@ addEventListener("keydown", e => {
              "n": () => orbit({heading: 0}), "Escape": () => select(null)}[e.key];
   if (k) { k(); e.preventDefault(); }
 });
+
+
+// ---------- double-click zoom (Google Maps style) ----------
+// Double-click: zoom in on the point under the cursor. Double-click and hold, then drag: up zooms in, down zooms out,
+// anchored on that point. Cesium's own mouse handling is paused while the second press is held.
+const DBL_MS = +(q.get("dblms") || 450), DBL_PX = 12, MIN_RANGE = 120, MAX_RANGE = 15000;
+let lastUp = {t: 0, x: 0, y: 0}, dz = null;
+function groundAt(x, y) {
+  const p = new C.Cartesian2(x, y);
+  return globe.pick(viewer.camera.getPickRay(p), scene) || viewer.camera.pickEllipsoid(p);
+}
+const view = $("view");
+view.addEventListener("pointerdown", e => {
+  if (e.button !== 0 || e.target !== scene.canvas) return;
+  const r = scene.canvas.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+  if (performance.now() - lastUp.t > DBL_MS || Math.hypot(x - lastUp.x, y - lastUp.y) > DBL_PX) return;
+  const anchor = groundAt(x, y);
+  if (!anchor) return;
+  scene.screenSpaceCameraController.enableInputs = false;
+  viewer.camera.cancelFlight();
+  dz = {x, y, anchor, moved: false, dist: C.Cartesian3.distance(viewer.camera.positionWC, anchor),
+        dir: C.Cartesian3.normalize(C.Cartesian3.subtract(anchor, viewer.camera.positionWC, new C.Cartesian3()), new C.Cartesian3())};
+  view.setPointerCapture(e.pointerId);
+  e.preventDefault();
+}, true);                                                   // capture: runs before Cesium sees the press
+view.addEventListener("pointermove", e => {
+  if (!dz) return;
+  const r = scene.canvas.getBoundingClientRect(), dy = e.clientY - r.top - dz.y;
+  if (Math.abs(dy) > 4) dz.moved = true;
+  if (!dz.moved) return;
+  const d = C.Math.clamp(dz.dist * Math.exp(dy * 0.008), MIN_RANGE, MAX_RANGE);    // drag up (dy < 0) = closer
+  const cam = viewer.camera;
+  cam.setView({destination: C.Cartesian3.subtract(dz.anchor, C.Cartesian3.multiplyByScalar(dz.dir, d, new C.Cartesian3()), new C.Cartesian3()),
+               orientation: {heading: cam.heading, pitch: cam.pitch, roll: cam.roll}});
+}, true);
+function endDz(e) {
+  const r = scene.canvas.getBoundingClientRect();
+  if (dz) {
+    if (!dz.moved) {                                       // a plain double-click: zoom in 2x on the point
+      const cam = viewer.camera, d = Math.max(MIN_RANGE, dz.dist / 2);
+      cam.flyTo({destination: C.Cartesian3.subtract(dz.anchor, C.Cartesian3.multiplyByScalar(dz.dir, d, new C.Cartesian3()), new C.Cartesian3()),
+                 orientation: {heading: cam.heading, pitch: cam.pitch, roll: cam.roll}, duration: 0.45});
+    }
+    dz = null;
+    setTimeout(() => { scene.screenSpaceCameraController.enableInputs = true; }, 0);
+    lastUp = {t: 0, x: 0, y: 0};                            // a third click starts over
+    return;
+  }
+  if (e.button === 0) lastUp = {t: performance.now(), x: e.clientX - r.left, y: e.clientY - r.top};
+}
+view.addEventListener("pointerup", endDz, true);
+view.addEventListener("pointercancel", () => { dz = null; scene.screenSpaceCameraController.enableInputs = true; }, true);
 
 // lite mode toggle: needs a reload (anti-aliasing is fixed when the viewer starts)
 $("t-lite").checked = LITE;
