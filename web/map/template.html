@@ -303,7 +303,18 @@ viewer.clock.shouldAnimate = true;
 const baseImagery = viewer.imageryLayers.get(0);
 viewer.creditDisplay.addStaticCredit(osmCredit);            // pipes and sites come from OSM data
 viewer.creditDisplay.addStaticCredit(satCredit);            // low-zoom photo tiles are GSI's satellite mosaics
-scene.screenSpaceCameraController.maximumZoomDistance = 60000;   // stay over Ishikari, not the whole globe
+// Keep the camera over Ishikari: at most 15 km from the ground point it looks at, and its own position inside a box
+// around the city centre, the port and the river mouth (the box is wider to the south because the tilted camera
+// sits south of what it looks at).
+scene.screenSpaceCameraController.maximumZoomDistance = 15000;
+const BOUNDS = {w: 141.18, e: 141.45, s: 43.04, n: 43.30, top: 15000};
+scene.preRender.addEventListener(() => {
+  const cam = viewer.camera, c = cam.positionCartographic;
+  const lon = C.Math.toDegrees(c.longitude), lat = C.Math.toDegrees(c.latitude);
+  const cl = C.Math.clamp(lon, BOUNDS.w, BOUNDS.e), ct = C.Math.clamp(lat, BOUNDS.s, BOUNDS.n), h = Math.min(c.height, BOUNDS.top);
+  if (cl !== lon || ct !== lat || h !== c.height)
+    cam.setView({destination: C.Cartesian3.fromDegrees(cl, ct, h), orientation: {heading: cam.heading, pitch: cam.pitch, roll: cam.roll}});
+});
 if (LITE) { viewer.resolutionScale = 0.8; globe.maximumScreenSpaceError = 2.5; }
 viewer.cesiumWidget.screenSpaceEventHandler.removeInputAction(C.ScreenSpaceEventType.LEFT_DOUBLE_CLICK);  // no entity tracking
 
@@ -659,7 +670,7 @@ function lookTarget() {                                   // point on the ground
 function orbit({dHeading = 0, heading = null, pitch = null, rangeK = 1, duration = 0.6}) {
   const target = lookTarget();
   if (!target) return;
-  const cam = viewer.camera, range = C.Math.clamp(C.Cartesian3.distance(cam.positionWC, target) * rangeK, 120, 80000);
+  const cam = viewer.camera, range = C.Math.clamp(C.Cartesian3.distance(cam.positionWC, target) * rangeK, 120, 15000);
   const h = heading !== null ? heading : cam.heading + dHeading;
   const pt = pitch !== null ? pitch : Math.min(cam.pitch, C.Math.toRadians(-8));
   cam.flyToBoundingSphere(new C.BoundingSphere(target, 0), {offset: new C.HeadingPitchRange(h, pt, range), duration});
